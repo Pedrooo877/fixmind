@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
-// Catálogo técnico garantizado: carga instantánea en memoria sin peticiones 404
+// Catálogo técnico garantizado en memoria (sin llamadas fallidas en Network)
 const CATALOGO_RESPALDO = [
   {
     id: 'FIX-101',
@@ -121,21 +121,32 @@ export default function Home() {
   const [manualActivo, setManualActivo] = useState(null);
   const [modalTalleres, setModalTalleres] = useState(false);
 
-  // Modales de Auth
-  const [modalAuthCliente, setModalAuthCliente] = useState(false);
-  const [isRegistroCliente, setIsRegistroCliente] = useState(false);
-  const [clienteForm, setClienteForm] = useState({ nombre: '', email: '', password: '' });
-  const [authClienteError, setAuthClienteError] = useState('');
+  // ================= MODAL FULL-SCREEN AUTH =================
+  const [modalAuthCompleto, setModalAuthCompleto] = useState(false);
+  const [modoAuth, setModoAuth] = useState('login'); // 'login' | 'registro'
+  const [tipoCuenta, setTipoCuenta] = useState('usuario'); // 'usuario' | 'taller'
+  const [authError, setAuthError] = useState('');
 
-  const [modalLoginTech, setModalLoginTech] = useState(false);
-  const [rolLogin, setRolLogin] = useState('tech');
-  const [credenciales, setCredenciales] = useState({ email: '', password: '' });
-  const [loginError, setLoginError] = useState('');
-  const [loginLoading, setLoginLoading] = useState(false);
+  // Formulario Login
+  const [loginForm, setLoginForm] = useState({ email: '', password: '' });
+
+  // Formulario Registro Usuario
+  const [regUsuarioForm, setRegUsuarioForm] = useState({ nombre: '', email: '', password: '' });
+
+  // Formulario Registro Taller
+  const [regTallerForm, setRegTallerForm] = useState({
+    rfc: '',
+    nombreTaller: '',
+    email: '',
+    password: '',
+    especialidades: ['Controles'],
+    herramientas: '',
+    experiencia: '',
+    fotos: null
+  });
 
   // ================= CARGA INICIAL =================
   useEffect(() => {
-    // 1. Cargar sesión de usuario
     const sesion = localStorage.getItem('fixmind_user');
     if (sesion) {
       try {
@@ -145,15 +156,12 @@ export default function Home() {
       }
     }
 
-    // 2. Asignar el catálogo directamente sin generar llamadas HTTP fallidas en la red
     setProblemas(CATALOGO_RESPALDO);
 
-    // 3. Cargar "Mi Colección"
     const coleccionGuardada = localStorage.getItem('fixmind_mi_coleccion');
     if (coleccionGuardada) {
       try {
-        const colParse = JSON.parse(coleccionGuardada);
-        setMiColeccion(colParse);
+        setMiColeccion(JSON.parse(coleccionGuardada));
       } catch (e) {
         localStorage.removeItem('fixmind_mi_coleccion');
         setMiColeccion([]);
@@ -161,7 +169,7 @@ export default function Home() {
     }
   }, []);
 
-  // ================= ACCIONES DE MI COLECCIÓN =================
+  // ================= ACCIONES DE COLECCIÓN =================
   const guardarEnColeccion = (item) => {
     const existe = miColeccion.some(c => c.id === item.id);
     if (existe) {
@@ -180,187 +188,229 @@ export default function Home() {
     localStorage.setItem('fixmind_mi_coleccion', JSON.stringify(nuevaColeccion));
   };
 
-  // ================= LÓGICA DE INTERCEPCIÓN (RUTAS PROTEGIDAS) =================
+  const intentarGuardarColeccion = (item) => {
+    if (!usuarioActivo) {
+      setAccionPendiente({ tipo: 'guardar_coleccion', payload: item });
+      setAuthError('');
+      setModalAuthCompleto(true);
+    } else {
+      guardarEnColeccion(item);
+    }
+  };
+
   const intentarAgendar = (titulo) => {
     if (!usuarioActivo) {
       setAccionPendiente({ tipo: 'agendar', payload: titulo });
-      setAuthClienteError('');
-      setModalAuthCliente(true);
+      setAuthError('');
+      setModalAuthCompleto(true);
     } else {
       setProblemaSeleccionado(titulo);
       setModalAgendar(true);
     }
   };
 
-  const intentarAbrirColeccion = () => {
-    if (!usuarioActivo) {
-      setAccionPendiente({ tipo: 'abrir_coleccion' });
-      setAuthClienteError('');
-      setModalAuthCliente(true);
+  // ================= AUTH HANDLERS =================
+  const handleToggleEspecialidad = (esp) => {
+    const actuales = regTallerForm.especialidades;
+    if (actuales.includes(esp)) {
+      setRegTallerForm({ ...regTallerForm, especialidades: actuales.filter(e => e !== esp) });
     } else {
-      setModalColeccion(true);
+      setRegTallerForm({ ...regTallerForm, especialidades: [...actuales, esp] });
     }
   };
 
-  const intentarGuardarColeccion = (item) => {
-    if (!usuarioActivo) {
-      setAccionPendiente({ tipo: 'guardar_coleccion', payload: item });
-      setAuthClienteError('');
-      setModalAuthCliente(true);
-    } else {
-      guardarEnColeccion(item);
-    }
-  };
-
-  // ================= LOGIN Y SESIONES =================
-  const procesarAuthCliente = (e) => {
-    e.preventDefault();
-    setAuthClienteError('');
-    let clientesDB = JSON.parse(localStorage.getItem('fixmind_clientes_db')) || [];
-
-    if (isRegistroCliente) {
-      const existe = clientesDB.find(c => c.email === clienteForm.email);
-      if (existe) { setAuthClienteError('El correo ya existe.'); return; }
-      const nuevo = { id_usuario: 'CLI-' + Date.now().toString().slice(-4), nombre: clienteForm.nombre, email: clienteForm.email, password: clienteForm.password, rol: 'cliente' };
-      clientesDB.push(nuevo);
-      localStorage.setItem('fixmind_clientes_db', JSON.stringify(clientesDB));
-      iniciarSesionCliente(nuevo);
-    } else {
-      const u = clientesDB.find(c => c.email === clienteForm.email);
-      if (!u) { setAuthClienteError('Usuario no encontrado.'); return; }
-      if (u.password !== clienteForm.password) { setAuthClienteError('Contraseña incorrecta.'); return; }
-      iniciarSesionCliente(u);
-    }
-  };
-
-  const iniciarSesionCliente = (usuarioInfo) => {
-    const sesion = { id_usuario: usuarioInfo.id_usuario, nombre: usuarioInfo.nombre, email: usuarioInfo.email, rol: 'cliente' };
-    setUsuarioActivo(sesion);
-    localStorage.setItem('fixmind_user', JSON.stringify(sesion));
-    setModalAuthCliente(false);
-    setClienteForm({ nombre: '', email: '', password: '' });
+  const finalizarSesion = (usuarioInfo) => {
+    setUsuarioActivo(usuarioInfo);
+    localStorage.setItem('fixmind_user', JSON.stringify(usuarioInfo));
+    setModalAuthCompleto(false);
+    setAuthError('');
 
     if (accionPendiente?.tipo === 'agendar') {
       setProblemaSeleccionado(accionPendiente.payload);
       setModalAgendar(true);
-    } else if (accionPendiente?.tipo === 'abrir_coleccion') {
-      setModalColeccion(true);
     } else if (accionPendiente?.tipo === 'guardar_coleccion') {
       guardarEnColeccion(accionPendiente.payload);
     }
     setAccionPendiente(null);
   };
 
-  const abrirLoginTechAdmin = (rol) => {
-    setRolLogin(rol);
-    setLoginError('');
-    setCredenciales({ email: rol === 'admin' ? 'admin@fixmind.com' : '', password: '' });
-    setModalLoginTech(true);
-  };
-
-  const ejecutarLoginTechAdmin = async (e) => {
+  const procesarLogin = (e) => {
     e.preventDefault();
-    setLoginLoading(true); setLoginError('');
-    try {
-      const res = await axios.post(`${import.meta.env.VITE_API_URL}/login`, { ...credenciales, rol: rolLogin });
-      localStorage.setItem('fixmind_user', JSON.stringify(res.data.usuario));
-      setUsuarioActivo(res.data.usuario);
-      setModalLoginTech(false);
-      navigate(rolLogin === 'admin' ? '/admin' : '/tech/dashboard');
-    } catch (err) {
-      setLoginError(err.response?.data?.message || 'Error al iniciar sesión.');
-    } finally {
-      setLoginLoading(false);
+    setAuthError('');
+
+    if (tipoCuenta === 'usuario') {
+      const clientesDB = JSON.parse(localStorage.getItem('fixmind_clientes_db')) || [];
+      const user = clientesDB.find(u => u.email === loginForm.email);
+      if (!user) {
+        setAuthError('Usuario no encontrado. Crea una cuenta primero.');
+        return;
+      }
+      if (user.password !== loginForm.password) {
+        setAuthError('Contraseña incorrecta.');
+        return;
+      }
+      finalizarSesion({ id_usuario: user.id_usuario, nombre: user.nombre, email: user.email, rol: 'cliente' });
+    } else {
+      const talleresDB = JSON.parse(localStorage.getItem('fixmind_talleres_db')) || [];
+      const taller = talleresDB.find(t => t.email === loginForm.email);
+      if (!taller) {
+        if (loginForm.email === 'contacto@electrofix.com' && loginForm.password === '123456') {
+          finalizarSesion({ id_usuario: 'TEC-SUR-01', nombre: 'ElectroFix Sur', email: loginForm.email, rol: 'tech' });
+          return;
+        }
+        setAuthError('Taller no encontrado o solicitud en revisión.');
+        return;
+      }
+      if (taller.password !== loginForm.password) {
+        setAuthError('Contraseña incorrecta.');
+        return;
+      }
+      finalizarSesion({ id_usuario: taller.rfc, nombre: taller.nombreTaller, email: taller.email, rol: 'tech' });
     }
   };
 
-  // Filtro protegido contra nulos o propiedades indefinidas
+  const procesarRegistroUsuario = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    let clientesDB = JSON.parse(localStorage.getItem('fixmind_clientes_db')) || [];
+    if (clientesDB.some(u => u.email === regUsuarioForm.email)) {
+      setAuthError('Este correo ya está registrado.');
+      return;
+    }
+    const nuevo = {
+      id_usuario: 'CLI-' + Date.now().toString().slice(-4),
+      nombre: regUsuarioForm.nombre,
+      email: regUsuarioForm.email,
+      password: regUsuarioForm.password,
+      rol: 'cliente'
+    };
+    clientesDB.push(nuevo);
+    localStorage.setItem('fixmind_clientes_db', JSON.stringify(clientesDB));
+    finalizarSesion(nuevo);
+  };
+
+  const procesarRegistroTaller = (e) => {
+    e.preventDefault();
+    setAuthError('');
+    let talleresDB = JSON.parse(localStorage.getItem('fixmind_talleres_db')) || [];
+    if (talleresDB.some(t => t.email === regTallerForm.email)) {
+      setAuthError('Este correo de taller ya está registrado.');
+      return;
+    }
+    const nuevoTaller = {
+      rfc: regTallerForm.rfc || 'TEC-' + Date.now().toString().slice(-4),
+      nombreTaller: regTallerForm.nombreTaller,
+      email: regTallerForm.email,
+      password: regTallerForm.password || '123456',
+      especialidades: regTallerForm.especialidades,
+      herramientas: regTallerForm.herramientas,
+      experiencia: regTallerForm.experiencia,
+      rol: 'tech'
+    };
+    talleresDB.push(nuevoTaller);
+    localStorage.setItem('fixmind_talleres_db', JSON.stringify(talleresDB));
+    alert('¡Solicitud de registro enviada con éxito! Accediendo como taller verificado.');
+    finalizarSesion({ id_usuario: nuevoTaller.rfc, nombre: nuevoTaller.nombreTaller, email: nuevoTaller.email, rol: 'tech' });
+  };
+
+  // Filtro de catálogo
   const problemasFiltrados = problemas.filter((p) => {
     const catItem = (p.categoria || '').toLowerCase();
     const coincideCat = categoria === 'all' || catItem === categoria.toLowerCase();
-    
     const texto = (busqueda || '').toLowerCase();
-    const titulo = (p.titulo || '').toLowerCase();
-    const desc = (p.desc || p.descripcion || '').toLowerCase();
-    const id = String(p.id || '').toLowerCase();
-    
-    const coincideTexto = titulo.includes(texto) || desc.includes(texto) || id.includes(texto);
-    return coincideCat && coincideTexto;
+    return coincideCat && (p.titulo.toLowerCase().includes(texto) || p.desc.toLowerCase().includes(texto) || String(p.id).toLowerCase().includes(texto));
   });
 
   return (
-    <div className="w-full min-h-screen flex flex-col text-slate-800 bg-slate-50 font-sans">
+    <div className="w-full min-h-screen flex flex-col text-slate-800 bg-slate-50 font-sans selection:bg-teal-500 selection:text-white">
       
-      {/* ================= HEADER ================= */}
-      <header className="w-full bg-white/95 backdrop-blur-md sticky top-0 z-40 border-b border-slate-200 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xl font-extrabold text-slate-900 cursor-pointer" onClick={() => navigate('/')}>
-            <i className="fa-solid fa-microchip text-teal-600"></i> FixMind
+      {/* ================= BARRA FLOTANTE LIQUID GLASS ================= */}
+      <div className="fixed top-4 inset-x-0 mx-auto w-[92%] max-w-6xl z-40">
+        <header className="w-full bg-white/70 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.06)] rounded-full px-5 py-2.5 flex items-center justify-between transition-all duration-300">
+          
+          {/* Logo */}
+          <div className="flex items-center gap-2.5 cursor-pointer pl-2" onClick={() => navigate('/')}>
+            <div className="w-8 h-8 rounded-full bg-teal-600/10 flex items-center justify-center text-teal-600 shadow-inner">
+              <i className="fa-solid fa-microchip text-base"></i>
+            </div>
+            <span className="text-lg font-black tracking-tight text-slate-900">FixMind</span>
           </div>
 
-          <nav className="hidden md:flex gap-8 text-sm font-semibold text-slate-600">
+          {/* Enlaces de Navegación */}
+          <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-600">
             <button onClick={() => document.getElementById('diagnostico').scrollIntoView({ behavior: 'smooth' })} className="hover:text-teal-600 transition">Diagnóstico</button>
             <button onClick={() => setModalManuales(true)} className="hover:text-teal-600 transition">Guías y Manuales</button>
             <button onClick={() => setModalTalleres(true)} className="hover:text-teal-600 transition">Talleres Certificados</button>
           </nav>
 
-          <div className="flex items-center gap-3">
-            <button 
-              onClick={intentarAbrirColeccion} 
-              className="bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-2 shadow-sm"
-            >
-              <i className="fa-solid fa-box-archive text-teal-600"></i> Mi Colección {usuarioActivo && `(${miColeccion.length})`}
-            </button>
-
+          {/* Acciones de Usuario / Auth */}
+          <div className="flex items-center gap-2.5">
             {usuarioActivo ? (
-              <div className="flex items-center gap-2 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700">
-                <i className="fa-solid fa-user-circle text-teal-600"></i> {usuarioActivo.nombre}
-                {usuarioActivo.rol !== 'cliente' && (
-                  <button onClick={() => navigate(usuarioActivo.rol === 'admin' ? '/admin' : '/tech/dashboard')} className="bg-slate-900 text-white px-2 py-0.5 rounded text-[11px] ml-1">Panel</button>
-                )}
-                <button onClick={() => { localStorage.removeItem('fixmind_user'); setUsuarioActivo(null); }} className="text-red-500 hover:text-red-700 ml-1">Salir</button>
-              </div>
-            ) : (
               <>
-                <button onClick={() => { setIsRegistroCliente(false); setAuthClienteError(''); setModalAuthCliente(true); }} className="text-slate-600 hover:text-teal-600 text-xs font-bold px-2 py-1">Iniciar Sesión</button>
-                <button onClick={() => abrirLoginTechAdmin('tech')} className="text-slate-500 hover:text-teal-600 text-xs font-semibold px-2 py-1 border border-slate-200 rounded">Técnico</button>
-                <button onClick={() => abrirLoginTechAdmin('admin')} className="text-slate-500 hover:text-slate-800 text-xs font-semibold px-2 py-1 border border-slate-200 rounded">Admin</button>
+                {/* "Mi Colección" SOLO VISIBLE SI YA TIENE CUENTA / SESIÓN INICIADA */}
+                <button 
+                  onClick={() => setModalColeccion(true)} 
+                  className="bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 border border-teal-500/30 px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-2 shadow-sm"
+                >
+                  <i className="fa-solid fa-box-archive text-teal-600"></i> Mi Colección ({miColeccion.length})
+                </button>
+
+                {/* Perfil activo */}
+                <div className="flex items-center gap-2 bg-slate-900/5 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-200 text-xs font-bold text-slate-700">
+                  <i className="fa-solid fa-circle-user text-teal-600 text-sm"></i>
+                  <span className="max-w-[110px] truncate">{usuarioActivo.nombre}</span>
+                  {usuarioActivo.rol !== 'cliente' && (
+                    <button onClick={() => navigate('/tech/dashboard')} className="bg-slate-900 text-white px-2 py-0.5 rounded-full text-[10px]">Taller</button>
+                  )}
+                  <button onClick={() => { localStorage.removeItem('fixmind_user'); setUsuarioActivo(null); }} className="text-red-500 hover:text-red-700 ml-1" title="Cerrar Sesión">
+                    <i className="fa-solid fa-arrow-right-from-bracket"></i>
+                  </button>
+                </div>
               </>
+            ) : (
+              /* Botón único que despliega la pantalla completa */
+              <button 
+                onClick={() => { setModoAuth('login'); setModalAuthCompleto(true); }}
+                className="bg-slate-900 hover:bg-teal-600 text-white px-5 py-2 rounded-full text-xs font-bold transition shadow-md hover:shadow-teal-500/20 flex items-center gap-2"
+              >
+                <i className="fa-solid fa-user-plus text-teal-300"></i> Iniciar Sesión / Registrarse
+              </button>
             )}
           </div>
-        </div>
-      </header>
+
+        </header>
+      </div>
 
       {/* ================= HERO & BUSCADOR ================= */}
-      <section className="w-full bg-slate-900 text-white py-16 px-4 relative overflow-hidden flex flex-col items-center justify-center">
+      <section className="w-full bg-slate-900 text-white pt-32 pb-16 px-4 relative overflow-hidden flex flex-col items-center justify-center">
         <div className="max-w-4xl mx-auto text-center relative z-10 w-full">
-          <span className="inline-block py-1 px-3 rounded-full bg-teal-500/20 text-teal-200 text-xs font-bold tracking-wider mb-4 border border-teal-500/30">
+          <span className="inline-block py-1 px-3.5 rounded-full bg-teal-500/20 text-teal-300 text-xs font-bold tracking-wider mb-4 border border-teal-500/30 backdrop-blur-md">
             BASE DE DATOS Y DIAGNÓSTICO
           </span>
-          <h1 className="text-3xl md:text-5xl font-extrabold mb-4 leading-tight">
+          <h1 className="text-3xl md:text-5xl font-extrabold mb-4 leading-tight tracking-tight">
             Catálogo Inteligente de Reparaciones
           </h1>
-          <p className="text-slate-300 text-sm md:text-base mb-8 max-w-2xl mx-auto">
+          <p className="text-slate-300 text-sm md:text-base mb-8 max-w-2xl mx-auto font-normal">
             Consulta fallas técnicas por ID, nombre o categoría y almacénalas en tu colección.
           </p>
           <div className="relative max-w-xl mx-auto">
             <i className="fa-solid fa-magnifying-glass absolute left-4 top-4 text-slate-400"></i>
             <input
               type="text" value={busqueda} onChange={(e) => setBusqueda(e.target.value)}
-              className="block w-full pl-12 pr-4 py-3.5 rounded-xl text-slate-900 bg-white border-0 shadow-xl focus:ring-4 focus:ring-teal-500 outline-none text-sm"
+              className="block w-full pl-12 pr-4 py-3.5 rounded-2xl text-slate-900 bg-white/95 backdrop-blur-sm border-0 shadow-2xl focus:ring-4 focus:ring-teal-500 outline-none text-sm font-medium"
               placeholder="Buscar por ID (ej. FIX-101), Nombre o Componente..."
             />
           </div>
         </div>
       </section>
 
-      {/* ================= TARJETAS ================= */}
+      {/* ================= TARJETAS DEL CATÁLOGO ================= */}
       <main id="diagnostico" className="w-full flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="flex justify-center gap-2 mb-8 flex-wrap">
           {['all', 'controles', 'celulares', 'audifonos'].map((cat) => (
             <button
               key={cat} onClick={() => setCategoria(cat)}
-              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition ${categoria === cat ? 'border-teal-500 bg-teal-50 text-teal-700' : 'bg-white border-slate-300 text-slate-600'}`}
+              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition ${categoria === cat ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-sm' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'}`}
             >
               {cat === 'all' ? 'Todos' : cat}
             </button>
@@ -369,27 +419,25 @@ export default function Home() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {problemasFiltrados.map((item) => (
-            <div key={item.id} className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+            <div key={item.id} className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group">
               <div>
                 <div className="flex items-center justify-between mb-3">
-                  <div className={`w-12 h-12 rounded-xl flex items-center justify-center text-xl ${item.colorIcon || 'bg-slate-100 text-slate-600'}`}>
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl transition-transform group-hover:scale-105 ${item.colorIcon || 'bg-slate-100 text-slate-600'}`}>
                     <i className={`fa-solid ${item.icon || 'fa-microchip'}`}></i>
                   </div>
-                  <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-md">ID: {item.id}</span>
+                  <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg">ID: {item.id}</span>
                 </div>
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{item.badge || 'Equipo'}</span>
-                </div>
-                <h3 className="text-lg font-bold text-slate-900 mb-1.5">{item.titulo}</h3>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">{item.badge || 'Equipo'}</span>
+                <h3 className="text-lg font-bold text-slate-900 mb-1.5 group-hover:text-teal-700 transition-colors">{item.titulo}</h3>
                 <p className="text-slate-500 text-xs mb-4 line-clamp-2 leading-relaxed">{item.desc}</p>
               </div>
 
               <div className="pt-4 border-t border-slate-100 flex flex-col gap-2">
-                <button onClick={() => { setFichaActiva(item); setModalFicha(true); }} className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2">
+                <button onClick={() => { setFichaActiva(item); setModalFicha(true); }} className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2">
                   <i className="fa-solid fa-file-invoice"></i> Ver Ficha Técnica
                 </button>
                 <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => { setManualActivo(item); setModalManuales(true); }} className="py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 flex items-center justify-center gap-1.5">
+                  <button onClick={() => { setManualActivo(item); setModalManuales(true); }} className="py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 flex items-center justify-center gap-1.5 transition">
                     <i className="fa-solid fa-file-pdf text-red-500"></i> PDF
                   </button>
                   <button 
@@ -397,12 +445,12 @@ export default function Home() {
                       if (item.videoUrl) window.open(item.videoUrl, '_blank');
                       else window.open(`https://www.youtube.com/results?search_query=reparar+${encodeURIComponent(item.titulo)}`, '_blank');
                     }}
-                    className="py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-lg text-slate-700 flex items-center justify-center gap-1.5"
+                    className="py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 flex items-center justify-center gap-1.5 transition"
                   >
                     <i className="fa-brands fa-youtube text-red-600"></i> Video
                   </button>
                 </div>
-                <button onClick={() => intentarAgendar(item.titulo)} className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-lg text-xs font-bold transition">
+                <button onClick={() => intentarAgendar(item.titulo)} className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl text-xs font-bold transition shadow-sm">
                   Agendar Reparación
                 </button>
               </div>
@@ -410,6 +458,302 @@ export default function Home() {
           ))}
         </div>
       </main>
+
+      {/* ================= MODAL FULL-SCREEN: AUTENTICACIÓN Y REGISTRO ================= */}
+      {modalAuthCompleto && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-2xl flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
+          
+          {/* Botón flotante para salir de pantalla completa */}
+          <button 
+            onClick={() => setModalAuthCompleto(false)}
+            className="fixed top-6 right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xl transition backdrop-blur-md border border-white/20 z-50"
+            title="Cerrar ventana"
+          >
+            <i className="fa-solid fa-xmark"></i>
+          </button>
+
+          <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-10 my-8 transition-all">
+            
+            {/* Header del Modal */}
+            <div className="text-center mb-8">
+              <div className="inline-flex items-center gap-2 mb-2">
+                <span className="text-2xl font-black text-slate-900 tracking-tight">FixMind</span>
+                {tipoCuenta === 'taller' && (
+                  <span className="text-[11px] font-bold text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full border border-teal-200">Red de Talleres</span>
+                )}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+                {modoAuth === 'login' 
+                  ? 'Identifícate para agendar o acceder a tu colección.' 
+                  : (tipoCuenta === 'taller' 
+                      ? 'Registra tu taller, recibe validación y comienza a recibir diagnósticos en tu zona.' 
+                      : 'Crea tu cuenta de usuario para almacenar fallas y gestionar citas.')}
+              </p>
+            </div>
+
+            {/* Selector 1: Iniciar Sesión vs Crear Cuenta */}
+            <div className="flex bg-slate-100 p-1 rounded-2xl mb-5">
+              <button
+                type="button"
+                onClick={() => { setModoAuth('login'); setAuthError(''); }}
+                className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${modoAuth === 'login' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              >
+                Iniciar Sesión
+              </button>
+              <button
+                type="button"
+                onClick={() => { setModoAuth('registro'); setAuthError(''); }}
+                className={`flex-1 py-2 text-xs font-bold rounded-xl transition ${modoAuth === 'registro' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}
+              >
+                Crear Cuenta
+              </button>
+            </div>
+
+            {/* Selector 2: Tipo de Actor (Usuario vs Taller) */}
+            <div className="grid grid-cols-2 gap-3 mb-6">
+              <button
+                type="button"
+                onClick={() => { setTipoCuenta('usuario'); setAuthError(''); }}
+                className={`p-3 rounded-2xl border text-left transition flex items-center gap-3 ${tipoCuenta === 'usuario' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${tipoCuenta === 'usuario' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  <i className="fa-solid fa-user"></i>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-900">Soy Usuario</div>
+                  <div className="text-[10px] text-slate-500">Cliente / Colección</div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => { setTipoCuenta('taller'); setAuthError(''); }}
+                className={`p-3 rounded-2xl border text-left transition flex items-center gap-3 ${tipoCuenta === 'taller' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${tipoCuenta === 'taller' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  <i className="fa-solid fa-screwdriver-wrench"></i>
+                </div>
+                <div>
+                  <div className="text-xs font-bold text-slate-900">Soy Taller</div>
+                  <div className="text-[10px] text-slate-500">Técnico Certificado</div>
+                </div>
+              </button>
+            </div>
+
+            {/* Mensajes de Error */}
+            {authError && (
+              <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                <i className="fa-solid fa-circle-exclamation text-red-500"></i> {authError}
+              </div>
+            )}
+
+            {/* ================= FORMULARIO A: LOGIN (SEGUNDA IMAGEN) ================= */}
+            {modoAuth === 'login' && (
+              <form onSubmit={procesarLogin} className="space-y-4">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Correo Electrónico</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="tu@correo.com"
+                    value={loginForm.email}
+                    onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Contraseña</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Contraseña"
+                    value={loginForm.password}
+                    onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-all mt-2"
+                >
+                  Entrar
+                </button>
+                <div className="text-center pt-2">
+                  <span 
+                    onClick={() => { setModoAuth('registro'); setAuthError(''); }}
+                    className="text-xs text-teal-700 hover:text-teal-900 font-bold cursor-pointer"
+                  >
+                    ¿Nuevo {tipoCuenta === 'usuario' ? 'usuario' : 'taller'}? Crea una cuenta
+                  </span>
+                </div>
+              </form>
+            )}
+
+            {/* ================= FORMULARIO B: REGISTRO USUARIO ================= */}
+            {modoAuth === 'registro' && tipoCuenta === 'usuario' && (
+              <form onSubmit={procesarRegistroUsuario} className="space-y-4">
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Nombre Completo</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Pedro Zarzosa"
+                    value={regUsuarioForm.nombre}
+                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, nombre: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Correo Electrónico</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="tu@correo.com"
+                    value={regUsuarioForm.email}
+                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, email: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
+                </div>
+                <div>
+                  <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Contraseña</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Crea tu contraseña"
+                    value={regUsuarioForm.password}
+                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, password: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-all mt-2"
+                >
+                  Registrarse como Usuario
+                </button>
+                <div className="text-center pt-2">
+                  <span 
+                    onClick={() => { setModoAuth('login'); setAuthError(''); }}
+                    className="text-xs text-teal-700 hover:text-teal-900 font-bold cursor-pointer"
+                  >
+                    ¿Ya tienes cuenta? Inicia sesión
+                  </span>
+                </div>
+              </form>
+            )}
+
+            {/* ================= FORMULARIO C: REGISTRO TALLER (TERCERA IMAGEN) ================= */}
+            {modoAuth === 'registro' && tipoCuenta === 'taller' && (
+              <form onSubmit={procesarRegistroTaller} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">ID Único Técnico / RFC</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej: TEC-SUR-01"
+                      value={regTallerForm.rfc}
+                      onChange={(e) => setRegTallerForm({ ...regTallerForm, rfc: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Nombre Comercial del Taller</label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej. ElectroFix Sur"
+                      value={regTallerForm.nombreTaller}
+                      onChange={(e) => setRegTallerForm({ ...regTallerForm, nombreTaller: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Correo Electrónico de Contacto</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="contacto@electrofix.com"
+                    value={regTallerForm.email}
+                    onChange={(e) => setRegTallerForm({ ...regTallerForm, email: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                  />
+                </div>
+
+                {/* Especialidades */}
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-2.5">¿En qué te especializas?</span>
+                  <div className="flex flex-wrap gap-4">
+                    {['Controles', 'Celulares', 'Audífonos', 'Consolas', 'Laptops'].map((esp) => (
+                      <label key={esp} className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={regTallerForm.especialidades.includes(esp)}
+                          onChange={() => handleToggleEspecialidad(esp)}
+                          className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4"
+                        />
+                        {esp}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Textareas */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Herramientas Principales</label>
+                    <textarea
+                      rows={2}
+                      placeholder="Cautín JBC, Estación de calor, Microscopio trinocular..."
+                      value={regTallerForm.herramientas}
+                      onChange={(e) => setRegTallerForm({ ...regTallerForm, herramientas: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
+                    ></textarea>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Años de Experiencia y Referencias</label>
+                    <textarea
+                      rows={2}
+                      placeholder="5 años en microsoldadura. Enlace a Google Maps..."
+                      value={regTallerForm.experiencia}
+                      onChange={(e) => setRegTallerForm({ ...regTallerForm, experiencia: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
+                    ></textarea>
+                  </div>
+                </div>
+
+                {/* Dropzone de fotos */}
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Fotografías del Local o Banco de Trabajo</label>
+                  <div className="border-2 border-dashed border-slate-200 hover:border-teal-400 rounded-2xl p-4 text-center bg-slate-50/50 cursor-pointer transition">
+                    <p className="text-xs text-slate-600 font-medium">Haz clic para subir fotos o arrastra y suelta</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">PNG o JPG hasta 10MB</p>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md mt-2"
+                >
+                  Enviar Solicitud de Registro
+                </button>
+
+                <div className="text-center pt-1">
+                  <span 
+                    onClick={() => { setModoAuth('login'); setAuthError(''); }}
+                    className="text-xs text-teal-700 hover:text-teal-900 font-bold cursor-pointer"
+                  >
+                    ¿Ya tienes cuenta de taller? Inicia sesión
+                  </span>
+                </div>
+              </form>
+            )}
+
+          </div>
+        </div>
+      )}
 
       {/* ================= MODAL: FICHA TÉCNICA ================= */}
       {modalFicha && fichaActiva && (
@@ -462,24 +806,26 @@ export default function Home() {
               >
                 <i className="fa-solid fa-bookmark"></i> Guardar en Mi Colección
               </button>
-              <button onClick={() => setModalFicha(false)} className="px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-xs transition">Cerrar</button>
+              <button onClick={() => setModalFicha(false)} className="px-5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-3 rounded-xl text-xs transition">
+                Cerrar
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ================= MODAL: MI COLECCIÓN ================= */}
-      {modalColeccion && (
-        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+      {/* ================= MODAL: MI COLECCIÓN (SOLO SI HAY USUARIO ACTIVO) ================= */}
+      {modalColeccion && usuarioActivo && (
+        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4 animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl max-w-xl w-full p-8 relative max-h-[85vh] flex flex-col">
             <button onClick={() => setModalColeccion(false)} className="absolute top-5 right-6 text-slate-400 hover:text-slate-700 text-2xl font-bold">×</button>
             
             <div className="mb-4">
               <h3 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                <i className="fa-solid fa-box-archive text-teal-600"></i> Mi Colección
+                <i className="fa-solid fa-box-archive text-teal-600"></i> Mi Colección ({miColeccion.length})
               </h3>
               <p className="text-xs text-slate-500 mt-1">
-                Diagnósticos y fichas técnicas guardadas para consulta rápida.
+                Fichas y diagnósticos guardados para consulta rápida de {usuarioActivo.nombre}.
               </p>
             </div>
 
@@ -494,8 +840,8 @@ export default function Home() {
                 miColeccion.map((elem) => (
                   <div key={elem.id} className="p-4 border border-slate-200 rounded-2xl flex items-center justify-between bg-slate-50/60 hover:bg-white transition shadow-sm">
                     <div className="flex items-center gap-3">
-                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${elem.colorIcon}`}>
-                        <i className={`fa-solid ${elem.icon}`}></i>
+                      <div className={`w-10 h-10 rounded-xl flex items-center justify-center text-lg ${elem.colorIcon || 'bg-slate-100 text-slate-600'}`}>
+                        <i className={`fa-solid ${elem.icon || 'fa-microchip'}`}></i>
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
@@ -513,93 +859,76 @@ export default function Home() {
               )}
             </div>
             <div className="mt-5 pt-4 border-t border-slate-100 flex justify-end">
-              <button onClick={() => setModalColeccion(false)} className="bg-slate-900 text-white px-5 py-2.5 rounded-xl text-xs font-bold">Cerrar Colección</button>
+              <button onClick={() => setModalColeccion(false)} className="bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition">
+                Cerrar Colección
+              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* ================= MODALES DE AUTH Y OTROS ================= */}
-      {modalAuthCliente && (
-        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-8 relative">
-            <button onClick={() => setModalAuthCliente(false)} className="absolute top-4 right-5 text-slate-400 hover:text-slate-700 text-2xl font-bold">×</button>
-            <div className="text-center mb-6">
-              <h3 className="text-xl font-extrabold text-slate-900">{isRegistroCliente ? 'Crear Cuenta' : 'Iniciar Sesión'}</h3>
-              <p className="text-xs text-slate-500 mt-1">Identifícate para agendar o acceder a tu colección.</p>
-            </div>
-            {authClienteError && <div className="p-3 mb-4 bg-red-50 text-red-700 text-xs rounded-lg">{authClienteError}</div>}
-            <form onSubmit={procesarAuthCliente} className="space-y-3">
-              {isRegistroCliente && (
-                <input type="text" required placeholder="Nombre Completo" value={clienteForm.nombre} onChange={e => setClienteForm({...clienteForm, nombre: e.target.value})} className="w-full border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500" />
-              )}
-              <input type="email" required placeholder="tu@correo.com" value={clienteForm.email} onChange={e => setClienteForm({...clienteForm, email: e.target.value})} className="w-full border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500" />
-              <input type="password" required placeholder="Contraseña" value={clienteForm.password} onChange={e => setClienteForm({...clienteForm, password: e.target.value})} className="w-full border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500" />
-              <button type="submit" className="w-full bg-teal-600 text-white py-3 rounded-xl font-bold text-xs mt-2">{isRegistroCliente ? 'Registrarse' : 'Entrar'}</button>
-            </form>
-            <p className="mt-4 text-center text-xs text-slate-500 cursor-pointer text-teal-600 font-bold" onClick={() => setIsRegistroCliente(!isRegistroCliente)}>
-              {isRegistroCliente ? '¿Ya tienes cuenta? Inicia sesión' : '¿Nuevo usuario? Crea una cuenta'}
-            </p>
-          </div>
-        </div>
-      )}
-
-      {modalLoginTech && (
-        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4">
-          <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-8 relative">
-            <button onClick={() => setModalLoginTech(false)} className="absolute top-4 right-5 text-slate-400 hover:text-slate-700 text-2xl font-bold">×</button>
-            <h3 className="text-lg font-bold text-slate-900 mb-4">{rolLogin === 'admin' ? 'Acceso Administrador' : 'Acceso Técnico / Taller'}</h3>
-            {loginError && <div className="p-3 mb-3 bg-red-50 text-red-700 text-xs rounded-lg">{loginError}</div>}
-            <form onSubmit={ejecutarLoginTechAdmin} className="space-y-3">
-              <input type="email" required placeholder="Correo" value={credenciales.email} onChange={e => setCredenciales({...credenciales, email: e.target.value})} className="w-full border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500" />
-              <input type="password" required placeholder="Contraseña" value={credenciales.password} onChange={e => setCredenciales({...credenciales, password: e.target.value})} className="w-full border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500" />
-              <button type="submit" disabled={loginLoading} className="w-full bg-slate-900 text-white py-3 rounded-xl font-bold text-xs">{loginLoading ? 'Validando...' : 'Entrar'}</button>
-            </form>
-            {rolLogin === 'tech' && (
-              <p className="mt-4 text-center text-xs text-teal-600 font-bold cursor-pointer" onClick={() => { setModalLoginTech(false); navigate('/tech/registro'); }}>¿No tienes cuenta? Regístrate aquí</p>
-            )}
-          </div>
-        </div>
-      )}
-
+      {/* ================= MODAL: AGENDAR CITA ================= */}
       {modalAgendar && (
-        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4 animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 relative">
             <button onClick={() => setModalAgendar(false)} className="absolute top-4 right-5 text-slate-400 hover:text-slate-700 text-2xl font-bold">×</button>
-            <h3 className="text-xl font-extrabold text-slate-900 mb-3">Agendar Cita</h3>
+            <h3 className="text-xl font-extrabold text-slate-900 mb-3">Agendar Cita de Reparación</h3>
             <p className="text-xs text-slate-500 mb-4">Avería: <span className="font-bold text-slate-800">{problemaSeleccionado}</span></p>
             <form onSubmit={(e) => { e.preventDefault(); setModalAgendar(false); alert('Cita agendada con éxito.'); }} className="space-y-3">
-              <select className="w-full border rounded-xl p-3 text-xs"><option>FixMind Centro Oficial (4.9★)</option></select>
+              <select className="w-full border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500">
+                <option>FixMind Centro Oficial (4.9★ - Av. Insurgentes Sur 1024)</option>
+                <option>ElectroFix Sur (4.8★ - Taller Certificado)</option>
+              </select>
               <div className="grid grid-cols-2 gap-3">
-                <input type="date" required className="border rounded-xl p-3 text-xs" />
-                <input type="time" required className="border rounded-xl p-3 text-xs" />
+                <input type="date" required className="border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500" />
+                <input type="time" required className="border rounded-xl p-3 text-xs bg-slate-50 outline-none focus:ring-2 focus:ring-teal-500" />
               </div>
-              <button type="submit" className="w-full bg-slate-900 text-white py-3 rounded-xl text-xs font-bold">Confirmar Cita</button>
+              <button type="submit" className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3 rounded-xl text-xs font-bold transition shadow-md">
+                Confirmar Cita
+              </button>
             </form>
           </div>
         </div>
       )}
 
+      {/* ================= MODAL: GUÍAS Y MANUALES ================= */}
       {modalManuales && (
-        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4 animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl max-w-sm w-full p-8 text-center relative">
             <button onClick={() => setModalManuales(false)} className="absolute top-4 right-5 text-slate-400 hover:text-slate-700 text-2xl font-bold">×</button>
             <i className="fa-solid fa-file-pdf text-red-500 text-4xl mb-3"></i>
-            <h3 className="text-base font-bold text-slate-900 mb-1">Manual Técnico</h3>
-            <p className="text-xs font-mono text-slate-500 bg-slate-100 p-2 rounded-lg mb-4">{manualActivo ? manualActivo.pdfNombre : 'Manual_Oficial.pdf'}</p>
-            <button onClick={() => setModalManuales(false)} className="w-full bg-slate-900 text-white font-bold py-2.5 rounded-xl text-xs">Cerrar</button>
+            <h3 className="text-base font-bold text-slate-900 mb-1">Manual Técnico Oficial</h3>
+            <p className="text-xs font-mono text-slate-500 bg-slate-100 p-2 rounded-lg mb-4">
+              {manualActivo ? manualActivo.pdfNombre : 'Manual_Oficial_FixMind.pdf'}
+            </p>
+            <button onClick={() => setModalManuales(false)} className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-xs transition">
+              Cerrar
+            </button>
           </div>
         </div>
       )}
 
+      {/* ================= MODAL: TALLERES CERTIFICADOS ================= */}
       {modalTalleres && (
-        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4">
+        <div className="fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center backdrop-blur-sm p-4 animate-fade-in">
           <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-8 relative">
             <button onClick={() => setModalTalleres(false)} className="absolute top-4 right-5 text-slate-400 hover:text-slate-700 text-2xl font-bold">×</button>
             <h3 className="text-xl font-bold text-slate-900 mb-4">Talleres Verificados</h3>
-            <div className="p-4 border rounded-xl bg-slate-50 flex justify-between items-center">
-              <div><h4 className="font-bold text-sm">FixMind Centro Oficial</h4><p className="text-xs text-slate-500">Av. Insurgentes Sur 1024</p></div>
-              <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">4.9 ★</span>
+            <div className="space-y-3">
+              <div className="p-4 border rounded-xl bg-slate-50 flex justify-between items-center shadow-sm">
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">FixMind Centro Oficial</h4>
+                  <p className="text-xs text-slate-500">Av. Insurgentes Sur 1024, CDMX</p>
+                </div>
+                <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">4.9 ★</span>
+              </div>
+              <div className="p-4 border rounded-xl bg-slate-50 flex justify-between items-center shadow-sm">
+                <div>
+                  <h4 className="font-bold text-sm text-slate-900">ElectroFix Sur</h4>
+                  <p className="text-xs text-slate-500">Eje Central Lázaro Cárdenas, CDMX</p>
+                </div>
+                <span className="text-xs font-bold text-amber-700 bg-amber-100 px-2.5 py-1 rounded-full">4.8 ★</span>
+              </div>
             </div>
           </div>
         </div>
