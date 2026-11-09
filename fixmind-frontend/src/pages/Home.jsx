@@ -95,6 +95,77 @@ const CATALOGO_RESPALDO = [
     videoUrl: 'https://www.youtube.com/results?search_query=cambiar+bateria+audifonos+bluetooth'
   }
 ];
+{
+    id: 'FIX-302',
+    titulo: 'Batería Degradada en Audífonos Bluetooth',
+    // ...resto de los datos del catálogo
+  }
+];
+
+// ================= RENDERIZADO DE ICONOS SVG VECTORIALES NATIVOS =================
+const renderIconoSVG = (item) => {
+  const id = String(item.id || '');
+  const cat = (item.categoria || '').toLowerCase();
+
+  // 1. Mandos y Controles (Joystick / Gamepad)
+  if (id.includes('101') || (cat === 'controles' && !id.includes('102'))) {
+    return (
+      <svg className="w-6 h-6 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 11h4m-2-2v4M15 11h.01M18 9h.01M4.5 15.5l1.5-6A3 3 0 019 7h6a3 3 0 013 2.5l1.5 6A2.5 2.5 0 0117 18a2.5 2.5 0 01-2.4-1.8L14 14H10l-.6 2.2A2.5 2.5 0 017 18a2.5 2.5 0 01-2.5-2.5z" />
+      </svg>
+    );
+  }
+  // 2. Control no enciende / Batería
+  if (id.includes('102')) {
+    return (
+      <svg className="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <rect x="2" y="7" width="16" height="10" rx="2" strokeWidth="2" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M22 11v2M6 11h4" />
+      </svg>
+    );
+  }
+  // 3. Celulares / Pantalla OLED
+  if (id.includes('201') || (cat === 'celulares' && !id.includes('202'))) {
+    return (
+      <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <rect x="5" y="2" width="14" height="20" rx="3" strokeWidth="2" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5h2M12 18h.01" />
+      </svg>
+    );
+  }
+  // 4. Puerto de Carga / Rayo USB-C
+  if (id.includes('202')) {
+    return (
+      <svg className="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+      </svg>
+    );
+  }
+  // 5. Audífonos Diadema / Pérdida de audio
+  if (id.includes('301') || (cat === 'audifonos' && !id.includes('302'))) {
+    return (
+      <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 14v3a4 4 0 004 4h1a2 2 0 002-2v-3a2 2 0 00-2-2H4a1 1 0 00-1 1zm18 0v3a4 4 0 01-4 4h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3a1 1 0 011 1zM3 14V9a9 9 0 0118 0v5" />
+      </svg>
+    );
+  }
+  // 6. Batería TWS / Bluetooth
+  return (
+    <svg className="w-6 h-6 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
+    </svg>
+  );
+};
+
+export default function Home() {
+  const navigate = useNavigate();
+  const [categoria, setCategoria] = useState('all');
+  const [busqueda, setBusqueda] = useState('');
+
+  // ================= EFECTO MAGNÉTICO Y LUZ LÍQUIDA ======
+  const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0, rotX: 0, rotY: 0 });
+  const [luzPos, setLuzPos] = useState({ x: 0, y: 0 });
+  // ...resto de tus estados
 
 export default function Home() {
   const navigate = useNavigate();
@@ -504,53 +575,152 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ================= TARJETAS DEL CATÁLOGO ================= */}
-      <main id="diagnostico" className="w-full flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+      {/* ================= TARJETAS LIQUID GLASS CON OLAS INTERACTIVAS ================= */}
+      <main id="diagnostico" className="w-full flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 relative">
+        
+        {/* Estilos CSS para el flujo continuo de olas */}
+        <style>{`
+          @keyframes flujoOla {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+          }
+          .anim-olas {
+            display: flex;
+            width: 200%;
+            animation: flujoOla 7s linear infinite;
+          }
+        `}</style>
+
+        {/* Botones de filtro de categorías */}
         <div className="flex justify-center gap-2 mb-8 flex-wrap">
           {['all', 'controles', 'celulares', 'audifonos'].map((cat) => (
             <button
-              key={cat} onClick={() => setCategoria(cat)}
-              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition ${categoria === cat ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-sm' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'}`}
+              key={cat}
+              onClick={() => setCategoria(cat)}
+              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition ${
+                categoria === cat
+                  ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-sm'
+                  : 'bg-white/80 border-slate-300 text-slate-600 hover:bg-white'
+              }`}
             >
               {cat === 'all' ? 'Todos' : cat}
             </button>
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {/* Cuadrícula de tarjetas */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
           {problemasFiltrados.map((item) => (
-            <div key={item.id} className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group">
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl transition-transform group-hover:scale-105 ${item.colorIcon || 'bg-slate-100 text-slate-600'}`}>
-                    <i className={`fa-solid ${item.icon || 'fa-microchip'}`}></i>
-                  </div>
-                  <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg">ID: {item.id}</span>
+            <div
+              key={item.id}
+              className="group relative bg-white/70 backdrop-blur-xl border border-white/90 rounded-3xl p-6 shadow-[0_10px_30px_rgba(15,23,42,0.05)] hover:shadow-[0_20px_45px_rgba(45,212,191,0.18)] hover:border-teal-400/60 hover:bg-white/90 transition-all duration-500 flex flex-col justify-between overflow-hidden cursor-pointer"
+            >
+              {/* Reflejo de cristal superior (Liquid Glass) */}
+              <div className="pointer-events-none absolute -top-12 -left-12 w-40 h-40 bg-gradient-to-br from-white/90 via-white/30 to-transparent rounded-full blur-xl group-hover:scale-150 transition-transform duration-700" />
+
+              {/* Efecto de olas de fondo que se activa al pasar el mouse */}
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-700 z-0">
+                <div className="anim-olas text-teal-500/10 fill-current h-full">
+                  <svg viewBox="0 0 600 120" preserveAspectRatio="none" className="w-1/2 h-full shrink-0">
+                    <path d="M0,45 C150,95 300,10 450,55 C520,75 560,30 600,45 L600,120 L0,120 Z" />
+                  </svg>
+                  <svg viewBox="0 0 600 120" preserveAspectRatio="none" className="w-1/2 h-full shrink-0">
+                    <path d="M0,45 C150,95 300,10 450,55 C520,75 560,30 600,45 L600,120 L0,120 Z" />
+                  </svg>
                 </div>
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">{item.badge || 'Equipo'}</span>
-                <h3 className="text-lg font-bold text-slate-900 mb-1.5 group-hover:text-teal-700 transition-colors">{item.titulo}</h3>
-                <p className="text-slate-500 text-xs mb-4 line-clamp-2 leading-relaxed">{item.desc}</p>
               </div>
 
-              <div className="pt-4 border-t border-slate-100 flex flex-col gap-2">
-                <button onClick={() => { setFichaActiva(item); setModalFicha(true); }} className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2">
-                  <i className="fa-solid fa-file-invoice"></i> Ver Ficha Técnica
+              {/* Contenido superior de la tarjeta */}
+              <div className="relative z-10">
+                <div className="flex items-center justify-between mb-4">
+                  {/* Contenedor del icono con SVG vectorial */}
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform duration-300 ${item.colorIcon || 'bg-teal-50'}`}>
+                    {renderIconoSVG(item)}
+                  </div>
+                  <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50/90 border border-teal-200/80 px-2.5 py-0.5 rounded-full shadow-xs">
+                    ID: {item.id}
+                  </span>
+                </div>
+
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                  {item.badge || 'Equipo'}
+                </span>
+                <h3 className="text-lg font-black text-slate-900 mb-1.5 group-hover:text-teal-700 transition-colors">
+                  {item.titulo}
+                </h3>
+                <p className="text-slate-500 text-xs line-clamp-2 leading-relaxed">
+                  {item.desc}
+                </p>
+
+                {/* VENTANA CON INFORMACIÓN EXTRA QUE SE DESPLIEGA EN HOVER */}
+                <div className="max-h-0 opacity-0 group-hover:max-h-48 group-hover:opacity-100 overflow-hidden transition-all duration-500 ease-in-out mt-1">
+                  <div className="pt-3 pb-1 border-t border-slate-100/80 space-y-2">
+                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                      <div className="bg-slate-50/90 backdrop-blur-sm p-1.5 rounded-xl border border-slate-200/50">
+                        <span className="text-[9px] uppercase font-bold text-slate-400 block">Dificultad</span>
+                        <span className="text-[11px] font-extrabold text-teal-700">{item.dificultad || 'Media'}</span>
+                      </div>
+                      <div className="bg-slate-50/90 backdrop-blur-sm p-1.5 rounded-xl border border-slate-200/50">
+                        <span className="text-[9px] uppercase font-bold text-slate-400 block">Tiempo</span>
+                        <span className="text-[11px] font-extrabold text-slate-700">{item.tiempoRep || '30 min'}</span>
+                      </div>
+                      <div className="bg-slate-50/90 backdrop-blur-sm p-1.5 rounded-xl border border-slate-200/50">
+                        <span className="text-[9px] uppercase font-bold text-slate-400 block">Voltaje</span>
+                        <span className="text-[11px] font-extrabold text-amber-600">{item.voltaje || '3.3V'}</span>
+                      </div>
+                    </div>
+                    <div className="bg-slate-50/90 p-2 rounded-xl border border-slate-200/50 text-[11px] text-slate-600 flex items-center gap-1.5">
+                      <svg className="w-3.5 h-3.5 text-teal-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                      </svg>
+                      <span className="truncate">{item.herramientas || 'Destornilladores y Multímetro'}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Botones de acción inferiores */}
+              <div className="pt-4 border-t border-slate-100 flex flex-col gap-2 relative z-10">
+                <button
+                  type="button"
+                  onClick={() => { setFichaActiva(item); setModalFicha(true); }}
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
+                >
+                  <svg className="w-3.5 h-3.5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                  </svg>
+                  Ver Ficha Técnica
                 </button>
                 <div className="grid grid-cols-2 gap-2">
-                  <button onClick={() => { setManualActivo(item); setModalManuales(true); }} className="py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 flex items-center justify-center gap-1.5 transition">
-                    <i className="fa-solid fa-file-pdf text-red-500"></i> PDF
+                  <button
+                    type="button"
+                    onClick={() => { setManualActivo(item); setModalManuales(true); }}
+                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition"
+                  >
+                    <svg className="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                    </svg>
+                    PDF
                   </button>
-                  <button 
+                  <button
+                    type="button"
                     onClick={() => {
                       if (item.videoUrl) window.open(item.videoUrl, '_blank');
                       else window.open(`https://www.youtube.com/results?search_query=reparar+${encodeURIComponent(item.titulo)}`, '_blank');
                     }}
-                    className="py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 flex items-center justify-center gap-1.5 transition"
+                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition"
                   >
-                    <i className="fa-brands fa-youtube text-red-600"></i> Video
+                    <svg className="w-3.5 h-3.5 text-red-600" fill="currentColor" viewBox="0 0 24 24">
+                      <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
+                    </svg>
+                    Video
                   </button>
                 </div>
-                <button onClick={() => intentarAgendar(item.titulo)} className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl text-xs font-bold transition shadow-sm">
+                <button
+                  type="button"
+                  onClick={() => intentarAgendar(item.titulo)}
+                  className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-xl text-xs font-bold transition shadow-sm"
+                >
                   Agendar Reparación
                 </button>
               </div>
