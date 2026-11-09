@@ -95,77 +95,6 @@ const CATALOGO_RESPALDO = [
     videoUrl: 'https://www.youtube.com/results?search_query=cambiar+bateria+audifonos+bluetooth'
   }
 ];
-{
-    id: 'FIX-302',
-    titulo: 'Batería Degradada en Audífonos Bluetooth',
-    // ...resto de los datos del catálogo
-  }
-];
-
-// ================= RENDERIZADO DE ICONOS SVG VECTORIALES NATIVOS =================
-const renderIconoSVG = (item) => {
-  const id = String(item.id || '');
-  const cat = (item.categoria || '').toLowerCase();
-
-  // 1. Mandos y Controles (Joystick / Gamepad)
-  if (id.includes('101') || (cat === 'controles' && !id.includes('102'))) {
-    return (
-      <svg className="w-6 h-6 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 11h4m-2-2v4M15 11h.01M18 9h.01M4.5 15.5l1.5-6A3 3 0 019 7h6a3 3 0 013 2.5l1.5 6A2.5 2.5 0 0117 18a2.5 2.5 0 01-2.4-1.8L14 14H10l-.6 2.2A2.5 2.5 0 017 18a2.5 2.5 0 01-2.5-2.5z" />
-      </svg>
-    );
-  }
-  // 2. Control no enciende / Batería
-  if (id.includes('102')) {
-    return (
-      <svg className="w-6 h-6 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <rect x="2" y="7" width="16" height="10" rx="2" strokeWidth="2" />
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M22 11v2M6 11h4" />
-      </svg>
-    );
-  }
-  // 3. Celulares / Pantalla OLED
-  if (id.includes('201') || (cat === 'celulares' && !id.includes('202'))) {
-    return (
-      <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <rect x="5" y="2" width="14" height="20" rx="3" strokeWidth="2" />
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 5h2M12 18h.01" />
-      </svg>
-    );
-  }
-  // 4. Puerto de Carga / Rayo USB-C
-  if (id.includes('202')) {
-    return (
-      <svg className="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-      </svg>
-    );
-  }
-  // 5. Audífonos Diadema / Pérdida de audio
-  if (id.includes('301') || (cat === 'audifonos' && !id.includes('302'))) {
-    return (
-      <svg className="w-6 h-6 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 14v3a4 4 0 004 4h1a2 2 0 002-2v-3a2 2 0 00-2-2H4a1 1 0 00-1 1zm18 0v3a4 4 0 01-4 4h-1a2 2 0 01-2-2v-3a2 2 0 012-2h3a1 1 0 011 1zM3 14V9a9 9 0 0118 0v5" />
-      </svg>
-    );
-  }
-  // 6. Batería TWS / Bluetooth
-  return (
-    <svg className="w-6 h-6 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2z" />
-    </svg>
-  );
-};
-
-export default function Home() {
-  const navigate = useNavigate();
-  const [categoria, setCategoria] = useState('all');
-  const [busqueda, setBusqueda] = useState('');
-
-  // ================= EFECTO MAGNÉTICO Y LUZ LÍQUIDA ======
-  const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0, rotX: 0, rotY: 0 });
-  const [luzPos, setLuzPos] = useState({ x: 0, y: 0 });
-  // ...resto de tus estados
 
 export default function Home() {
   const navigate = useNavigate();
@@ -575,152 +504,53 @@ export default function Home() {
         </div>
       </section>
 
-      {/* ================= TARJETAS LIQUID GLASS CON OLAS INTERACTIVAS ================= */}
-      <main id="diagnostico" className="w-full flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 relative">
-        
-        {/* Estilos CSS para el flujo continuo de olas */}
-        <style>{`
-          @keyframes flujoOla {
-            0% { transform: translateX(0); }
-            100% { transform: translateX(-50%); }
-          }
-          .anim-olas {
-            display: flex;
-            width: 200%;
-            animation: flujoOla 7s linear infinite;
-          }
-        `}</style>
-
-        {/* Botones de filtro de categorías */}
+      {/* ================= TARJETAS DEL CATÁLOGO ================= */}
+      <main id="diagnostico" className="w-full flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div className="flex justify-center gap-2 mb-8 flex-wrap">
           {['all', 'controles', 'celulares', 'audifonos'].map((cat) => (
             <button
-              key={cat}
-              onClick={() => setCategoria(cat)}
-              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition ${
-                categoria === cat
-                  ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-sm'
-                  : 'bg-white/80 border-slate-300 text-slate-600 hover:bg-white'
-              }`}
+              key={cat} onClick={() => setCategoria(cat)}
+              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition ${categoria === cat ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-sm' : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-100'}`}
             >
               {cat === 'all' ? 'Todos' : cat}
             </button>
           ))}
         </div>
 
-        {/* Cuadrícula de tarjetas */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {problemasFiltrados.map((item) => (
-            <div
-              key={item.id}
-              className="group relative bg-white/70 backdrop-blur-xl border border-white/90 rounded-3xl p-6 shadow-[0_10px_30px_rgba(15,23,42,0.05)] hover:shadow-[0_20px_45px_rgba(45,212,191,0.18)] hover:border-teal-400/60 hover:bg-white/90 transition-all duration-500 flex flex-col justify-between overflow-hidden cursor-pointer"
-            >
-              {/* Reflejo de cristal superior (Liquid Glass) */}
-              <div className="pointer-events-none absolute -top-12 -left-12 w-40 h-40 bg-gradient-to-br from-white/90 via-white/30 to-transparent rounded-full blur-xl group-hover:scale-150 transition-transform duration-700" />
-
-              {/* Efecto de olas de fondo que se activa al pasar el mouse */}
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-700 z-0">
-                <div className="anim-olas text-teal-500/10 fill-current h-full">
-                  <svg viewBox="0 0 600 120" preserveAspectRatio="none" className="w-1/2 h-full shrink-0">
-                    <path d="M0,45 C150,95 300,10 450,55 C520,75 560,30 600,45 L600,120 L0,120 Z" />
-                  </svg>
-                  <svg viewBox="0 0 600 120" preserveAspectRatio="none" className="w-1/2 h-full shrink-0">
-                    <path d="M0,45 C150,95 300,10 450,55 C520,75 560,30 600,45 L600,120 L0,120 Z" />
-                  </svg>
+            <div key={item.id} className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between group">
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl transition-transform group-hover:scale-105 ${item.colorIcon || 'bg-slate-100 text-slate-600'}`}>
+                    <i className={`fa-solid ${item.icon || 'fa-microchip'}`}></i>
+                  </div>
+                  <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg">ID: {item.id}</span>
                 </div>
+                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">{item.badge || 'Equipo'}</span>
+                <h3 className="text-lg font-bold text-slate-900 mb-1.5 group-hover:text-teal-700 transition-colors">{item.titulo}</h3>
+                <p className="text-slate-500 text-xs mb-4 line-clamp-2 leading-relaxed">{item.desc}</p>
               </div>
 
-              {/* Contenido superior de la tarjeta */}
-              <div className="relative z-10">
-                <div className="flex items-center justify-between mb-4">
-                  {/* Contenedor del icono con SVG vectorial */}
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform duration-300 ${item.colorIcon || 'bg-teal-50'}`}>
-                    {renderIconoSVG(item)}
-                  </div>
-                  <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50/90 border border-teal-200/80 px-2.5 py-0.5 rounded-full shadow-xs">
-                    ID: {item.id}
-                  </span>
-                </div>
-
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                  {item.badge || 'Equipo'}
-                </span>
-                <h3 className="text-lg font-black text-slate-900 mb-1.5 group-hover:text-teal-700 transition-colors">
-                  {item.titulo}
-                </h3>
-                <p className="text-slate-500 text-xs line-clamp-2 leading-relaxed">
-                  {item.desc}
-                </p>
-
-                {/* VENTANA CON INFORMACIÓN EXTRA QUE SE DESPLIEGA EN HOVER */}
-                <div className="max-h-0 opacity-0 group-hover:max-h-48 group-hover:opacity-100 overflow-hidden transition-all duration-500 ease-in-out mt-1">
-                  <div className="pt-3 pb-1 border-t border-slate-100/80 space-y-2">
-                    <div className="grid grid-cols-3 gap-1.5 text-center">
-                      <div className="bg-slate-50/90 backdrop-blur-sm p-1.5 rounded-xl border border-slate-200/50">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">Dificultad</span>
-                        <span className="text-[11px] font-extrabold text-teal-700">{item.dificultad || 'Media'}</span>
-                      </div>
-                      <div className="bg-slate-50/90 backdrop-blur-sm p-1.5 rounded-xl border border-slate-200/50">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">Tiempo</span>
-                        <span className="text-[11px] font-extrabold text-slate-700">{item.tiempoRep || '30 min'}</span>
-                      </div>
-                      <div className="bg-slate-50/90 backdrop-blur-sm p-1.5 rounded-xl border border-slate-200/50">
-                        <span className="text-[9px] uppercase font-bold text-slate-400 block">Voltaje</span>
-                        <span className="text-[11px] font-extrabold text-amber-600">{item.voltaje || '3.3V'}</span>
-                      </div>
-                    </div>
-                    <div className="bg-slate-50/90 p-2 rounded-xl border border-slate-200/50 text-[11px] text-slate-600 flex items-center gap-1.5">
-                      <svg className="w-3.5 h-3.5 text-teal-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                      </svg>
-                      <span className="truncate">{item.herramientas || 'Destornilladores y Multímetro'}</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Botones de acción inferiores */}
-              <div className="pt-4 border-t border-slate-100 flex flex-col gap-2 relative z-10">
-                <button
-                  type="button"
-                  onClick={() => { setFichaActiva(item); setModalFicha(true); }}
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
-                >
-                  <svg className="w-3.5 h-3.5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                  Ver Ficha Técnica
+              <div className="pt-4 border-t border-slate-100 flex flex-col gap-2">
+                <button onClick={() => { setFichaActiva(item); setModalFicha(true); }} className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2">
+                  <i className="fa-solid fa-file-invoice"></i> Ver Ficha Técnica
                 </button>
                 <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => { setManualActivo(item); setModalManuales(true); }}
-                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition"
-                  >
-                    <svg className="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                    </svg>
-                    PDF
+                  <button onClick={() => { setManualActivo(item); setModalManuales(true); }} className="py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 flex items-center justify-center gap-1.5 transition">
+                    <i className="fa-solid fa-file-pdf text-red-500"></i> PDF
                   </button>
-                  <button
-                    type="button"
+                  <button 
                     onClick={() => {
                       if (item.videoUrl) window.open(item.videoUrl, '_blank');
                       else window.open(`https://www.youtube.com/results?search_query=reparar+${encodeURIComponent(item.titulo)}`, '_blank');
                     }}
-                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition"
+                    className="py-2 text-xs font-semibold bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 flex items-center justify-center gap-1.5 transition"
                   >
-                    <svg className="w-3.5 h-3.5 text-red-600" fill="currentColor" viewBox="0 0 24 24">
-                      <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-                    </svg>
-                    Video
+                    <i className="fa-brands fa-youtube text-red-600"></i> Video
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => intentarAgendar(item.titulo)}
-                  className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-xl text-xs font-bold transition shadow-sm"
-                >
+                <button onClick={() => intentarAgendar(item.titulo)} className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2.5 rounded-xl text-xs font-bold transition shadow-sm">
                   Agendar Reparación
                 </button>
               </div>
@@ -729,76 +559,39 @@ export default function Home() {
         </div>
       </main>
 
-      {/* ================= MODAL FULL-SCREEN: AUTENTICACIÓN Y REGISTRO CON LUZ DINÁMICA ================= */}
+      {/* ================= MODAL FULL-SCREEN: AUTENTICACIÓN Y REGISTRO ================= */}
       {modalAuthCompleto && (
-        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-2xl flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-2xl flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
           
-          {/* Botón X flotante de backdrop con icono SVG visible */}
+          {/* Botón flotante para salir de pantalla completa */}
           <button 
-            type="button"
             onClick={() => setModalAuthCompleto(false)}
-            className="fixed top-6 right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition backdrop-blur-md border border-white/20 z-50 shadow-2xl group cursor-pointer"
+            className="fixed top-6 right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xl transition backdrop-blur-md border border-white/20 z-50"
             title="Cerrar ventana"
           >
-            <svg className="w-5 h-5 text-white transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
-            </svg>
+            <i className="fa-solid fa-xmark"></i>
           </button>
 
-          <div 
-            style={{
-              boxShadow: `0 25px 50px -12px rgba(15, 23, 42, 0.4), 0 0 ${progresoLuz * 0.4}px rgba(45, 212, 191, ${progresoLuz / 130})`
-            }}
-            className="relative w-full max-w-xl bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-9 my-8 transition-all duration-500 overflow-hidden"
-          >
-            {/* Botón X interno de la tarjeta */}
-            <button
-              type="button"
-              onClick={() => setModalAuthCompleto(false)}
-              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition z-20 group cursor-pointer"
-              title="Cerrar"
-            >
-              <svg className="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </button>
-
-            {/* Cabecera del modal */}
-            <div className="text-center mb-5">
-              <div className="inline-flex items-center gap-2 mb-1.5">
+          <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-10 my-8 transition-all">
+            
+            {/* Header del Modal */}
+            <div className="text-center mb-8">
+              <div className="inline-flex items-center gap-2 mb-2">
                 <span className="text-2xl font-black text-slate-900 tracking-tight">FixMind</span>
                 {tipoCuenta === 'taller' && (
-                  <span className="text-[11px] font-bold text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full border border-teal-200">
-                    Red de Talleres
-                  </span>
+                  <span className="text-[11px] font-bold text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full border border-teal-200">Red de Talleres</span>
                 )}
               </div>
-              <p className="text-xs text-slate-500 max-w-sm mx-auto">
+              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
                 {modoAuth === 'login' 
                   ? 'Identifícate para agendar o acceder a tu colección.' 
                   : (tipoCuenta === 'taller' 
-                      ? 'Registra tu taller, recibe validación y comienza a recibir diagnósticos.' 
+                      ? 'Registra tu taller, recibe validación y comienza a recibir diagnósticos en tu zona.' 
                       : 'Crea tu cuenta de usuario para almacenar fallas y gestionar citas.')}
               </p>
             </div>
 
-            {/* Haz de luz líquida interactiva (Se llena progresivamente) */}
-            <div className="w-full mb-6">
-              <div className="flex justify-between items-center mb-1.5 px-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  {progresoLuz === 100 ? 'Listo para continuar' : 'Completando información'}
-                </span>
-                <span className="text-xs font-mono font-bold text-teal-600">{progresoLuz}%</span>
-              </div>
-              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60 shadow-inner">
-                <div 
-                  className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-400 transition-all duration-300 shadow-[0_0_12px_rgba(45,212,191,0.85)]"
-                  style={{ width: `${progresoLuz}%` }}
-                />
-              </div>
-            </div>
-
-            {/* Selector: Iniciar Sesión vs Crear Cuenta */}
+            {/* Selector 1: Iniciar Sesión vs Crear Cuenta */}
             <div className="flex bg-slate-100 p-1 rounded-2xl mb-5">
               <button
                 type="button"
@@ -816,17 +609,15 @@ export default function Home() {
               </button>
             </div>
 
-            {/* Selector de Perfil con Iconos SVG Nativos */}
+            {/* Selector 2: Tipo de Actor (Usuario vs Taller) */}
             <div className="grid grid-cols-2 gap-3 mb-6">
               <button
                 type="button"
                 onClick={() => { setTipoCuenta('usuario'); setAuthError(''); }}
                 className={`p-3 rounded-2xl border text-left transition flex items-center gap-3 ${tipoCuenta === 'usuario' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}`}
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tipoCuenta === 'usuario' ? 'bg-teal-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                  </svg>
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${tipoCuenta === 'usuario' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  <i className="fa-solid fa-user"></i>
                 </div>
                 <div>
                   <div className="text-xs font-bold text-slate-900">Soy Usuario</div>
@@ -839,11 +630,8 @@ export default function Home() {
                 onClick={() => { setTipoCuenta('taller'); setAuthError(''); }}
                 className={`p-3 rounded-2xl border text-left transition flex items-center gap-3 ${tipoCuenta === 'taller' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}`}
               >
-                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tipoCuenta === 'taller' ? 'bg-teal-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  </svg>
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${tipoCuenta === 'taller' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  <i className="fa-solid fa-screwdriver-wrench"></i>
                 </div>
                 <div>
                   <div className="text-xs font-bold text-slate-900">Soy Taller</div>
@@ -852,64 +640,44 @@ export default function Home() {
               </button>
             </div>
 
-            {/* Alerta de Error */}
+            {/* Mensajes de Error */}
             {authError && (
-              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
-                <svg className="w-4 h-4 text-rose-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <span>{authError}</span>
+              <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                <i className="fa-solid fa-circle-exclamation text-red-500"></i> {authError}
               </div>
             )}
 
-            {/* ================= FORMULARIO A: LOGIN ================= */}
+            {/* ================= FORMULARIO A: LOGIN (SEGUNDA IMAGEN) ================= */}
             {modoAuth === 'login' && (
               <form onSubmit={procesarLogin} className="space-y-4">
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Correo Electrónico</label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
-                      </svg>
-                    </span>
-                    <input
-                      type="email"
-                      required
-                      placeholder="tu@correo.com"
-                      value={loginForm.email}
-                      onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
-                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                    />
-                  </div>
+                  <input
+                    type="email"
+                    required
+                    placeholder="tu@correo.com"
+                    value={loginForm.email}
+                    onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
                 </div>
-
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Contraseña</label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                      </svg>
-                    </span>
-                    <input
-                      type="password"
-                      required
-                      placeholder="Contraseña"
-                      value={loginForm.password}
-                      onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                    />
-                  </div>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Contraseña"
+                    value={loginForm.password}
+                    onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
                 </div>
-
                 <button
                   type="submit"
-                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md hover:shadow-teal-500/25 transition-all mt-2 cursor-pointer"
+                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-all mt-2"
                 >
                   Entrar
                 </button>
-
                 <div className="text-center pt-2">
                   <span 
                     onClick={() => { setModoAuth('registro'); setAuthError(''); }}
@@ -926,68 +694,43 @@ export default function Home() {
               <form onSubmit={procesarRegistroUsuario} className="space-y-4">
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Nombre Completo</label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                      </svg>
-                    </span>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Tu Nombre Completo"
-                      value={regUsuarioForm.nombre}
-                      onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, nombre: e.target.value })}
-                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                    />
-                  </div>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Pedro Zarzosa"
+                    value={regUsuarioForm.nombre}
+                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, nombre: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
                 </div>
-
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Correo Electrónico</label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
-                      </svg>
-                    </span>
-                    <input
-                      type="email"
-                      required
-                      placeholder="tu@correo.com"
-                      value={regUsuarioForm.email}
-                      onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, email: e.target.value })}
-                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                    />
-                  </div>
+                  <input
+                    type="email"
+                    required
+                    placeholder="tu@correo.com"
+                    value={regUsuarioForm.email}
+                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, email: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
                 </div>
-
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Contraseña</label>
-                  <div className="relative">
-                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-                      </svg>
-                    </span>
-                    <input
-                      type="password"
-                      required
-                      placeholder="Crea tu contraseña"
-                      value={regUsuarioForm.password}
-                      onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, password: e.target.value })}
-                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                    />
-                  </div>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Crea tu contraseña"
+                    value={regUsuarioForm.password}
+                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, password: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                  />
                 </div>
-
                 <button
                   type="submit"
-                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md hover:shadow-teal-500/25 transition-all mt-2 cursor-pointer"
+                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-all mt-2"
                 >
                   Registrarse como Usuario
                 </button>
-
                 <div className="text-center pt-2">
                   <span 
                     onClick={() => { setModoAuth('login'); setAuthError(''); }}
@@ -999,10 +742,10 @@ export default function Home() {
               </form>
             )}
 
-            {/* ================= FORMULARIO C: REGISTRO TALLER ================= */}
+            {/* ================= FORMULARIO C: REGISTRO TALLER (TERCERA IMAGEN) ================= */}
             {modoAuth === 'registro' && tipoCuenta === 'taller' && (
-              <form onSubmit={procesarRegistroTaller} className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <form onSubmit={procesarRegistroTaller} className="space-y-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">ID Único Técnico / RFC</label>
                     <input
@@ -1027,42 +770,29 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Correo de Contacto</label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="contacto@electrofix.com"
-                      value={regTallerForm.email}
-                      onChange={(e) => setRegTallerForm({ ...regTallerForm, email: e.target.value })}
-                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Contraseña de Acceso</label>
-                    <input
-                      type="password"
-                      required
-                      placeholder="Contraseña"
-                      value={regTallerForm.password}
-                      onChange={(e) => setRegTallerForm({ ...regTallerForm, password: e.target.value })}
-                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
-                    />
-                  </div>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Correo Electrónico de Contacto</label>
+                  <input
+                    type="email"
+                    required
+                    placeholder="contacto@electrofix.com"
+                    value={regTallerForm.email}
+                    onChange={(e) => setRegTallerForm({ ...regTallerForm, email: e.target.value })}
+                    className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                  />
                 </div>
 
                 {/* Especialidades */}
-                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-2">¿En qué te especializas?</span>
-                  <div className="flex flex-wrap gap-3">
+                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-2.5">¿En qué te especializas?</span>
+                  <div className="flex flex-wrap gap-4">
                     {['Controles', 'Celulares', 'Audífonos', 'Consolas', 'Laptops'].map((esp) => (
                       <label key={esp} className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={regTallerForm.especialidades.includes(esp)}
                           onChange={() => handleToggleEspecialidad(esp)}
-                          className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4 cursor-pointer"
+                          className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4"
                         />
                         {esp}
                       </label>
@@ -1071,22 +801,22 @@ export default function Home() {
                 </div>
 
                 {/* Textareas */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Herramientas Principales</label>
                     <textarea
                       rows={2}
-                      placeholder="Cautín JBC, Estación de calor..."
+                      placeholder="Cautín JBC, Estación de calor, Microscopio trinocular..."
                       value={regTallerForm.herramientas}
                       onChange={(e) => setRegTallerForm({ ...regTallerForm, herramientas: e.target.value })}
                       className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
                     ></textarea>
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Experiencia / Referencias</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Años de Experiencia y Referencias</label>
                     <textarea
                       rows={2}
-                      placeholder="5 años en microelectrónica..."
+                      placeholder="5 años en microsoldadura. Enlace a Google Maps..."
                       value={regTallerForm.experiencia}
                       onChange={(e) => setRegTallerForm({ ...regTallerForm, experiencia: e.target.value })}
                       className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
@@ -1095,17 +825,17 @@ export default function Home() {
                 </div>
 
                 {/* Dropzone de fotos */}
-                <div className="border-2 border-dashed border-slate-200 hover:border-teal-400 rounded-2xl p-3.5 text-center bg-slate-50/50 cursor-pointer transition">
-                  <svg className="w-6 h-6 text-slate-400 mx-auto mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                  </svg>
-                  <p className="text-xs text-slate-600 font-medium">Haz clic para subir fotos del local o banco de trabajo</p>
-                  <p className="text-[10px] text-slate-400">PNG o JPG hasta 10MB</p>
+                <div>
+                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Fotografías del Local o Banco de Trabajo</label>
+                  <div className="border-2 border-dashed border-slate-200 hover:border-teal-400 rounded-2xl p-4 text-center bg-slate-50/50 cursor-pointer transition">
+                    <p className="text-xs text-slate-600 font-medium">Haz clic para subir fotos o arrastra y suelta</p>
+                    <p className="text-[10px] text-slate-400 mt-0.5">PNG o JPG hasta 10MB</p>
+                  </div>
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md mt-2 cursor-pointer"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md mt-2"
                 >
                   Enviar Solicitud de Registro
                 </button>
