@@ -2,6 +2,101 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
+// Catálogo base de respaldo: garantiza que la interfaz siempre tenga datos visibles
+// aun cuando el backend en Render esté dormido (cold start) o responda 404.
+const CATALOGO_RESPALDO = [
+  {
+    id: 'FIX-101',
+    titulo: 'Drift en Joystick Analógico',
+    categoria: 'controles',
+    badge: 'Mando / Control',
+    desc: 'Desviación involuntaria del cursor o personaje ocasionada por desgaste o suciedad en las pistas resistivas del potenciómetro.',
+    dificultad: 'Media',
+    tiempoRep: '45 mins',
+    voltaje: '3.3V',
+    herramientas: 'Soldador, Estaño, Malla desoldadora, Destornillador Torx T8/T6',
+    icon: 'fa-gamepad',
+    colorIcon: 'bg-teal-100 text-teal-700',
+    pdfNombre: 'Guia_Reparacion_Drift_Joystick.pdf',
+    videoUrl: 'https://www.youtube.com/results?search_query=reparar+drift+joystick+xbox'
+  },
+  {
+    id: 'FIX-102',
+    titulo: 'Control No Enciende / Sin Corriente',
+    categoria: 'controles',
+    badge: 'Mando / Control',
+    desc: 'Falla total de alimentación originada por sulfatación en las terminales de batería o diodo de protección en corto.',
+    dificultad: 'Baja',
+    tiempoRep: '20 mins',
+    voltaje: '3.0V - 5.0V',
+    herramientas: 'Multímetro, Alcohol Isopropílico, Cepillo antiestático',
+    icon: 'fa-battery-empty',
+    colorIcon: 'bg-amber-100 text-amber-700',
+    pdfNombre: 'Diagnostico_Alimentacion_Controles.pdf',
+    videoUrl: 'https://www.youtube.com/results?search_query=control+no+enciende+reparacion'
+  },
+  {
+    id: 'FIX-201',
+    titulo: 'Pantalla Rota / Display Sin Imagen',
+    categoria: 'celulares',
+    badge: 'Smartphone',
+    desc: 'Panel AMOLED/OLED fracturado con líneas verticales o pantalla en negro tras impacto mecánico. Requiere reemplazo del módulo completo.',
+    dificultad: 'Alta',
+    tiempoRep: '60 mins',
+    voltaje: '3.7V - 4.2V',
+    herramientas: 'Plancha térmica / Pistola de calor, Ventosa, Pegamento B7000/T7000, Púas plásticas',
+    icon: 'fa-mobile-screen-button',
+    colorIcon: 'bg-blue-100 text-blue-700',
+    pdfNombre: 'Manual_Reemplazo_Display_OLED.pdf',
+    videoUrl: 'https://www.youtube.com/results?search_query=cambio+de+pantalla+celular'
+  },
+  {
+    id: 'FIX-202',
+    titulo: 'Puerto de Carga Tipo-C Dañado',
+    categoria: 'celulares',
+    badge: 'Smartphone',
+    desc: 'Pines de carga doblados, sucios o desoldados de la placa secundaria; no reconoce transferencia de datos ni carga rápida.',
+    dificultad: 'Media',
+    tiempoRep: '35 mins',
+    voltaje: '5V / 9V / 12V',
+    herramientas: 'Microscopio / Lupa, Estación de soldar, Flux, Alcohol isopropílico',
+    icon: 'fa-bolt',
+    colorIcon: 'bg-yellow-100 text-yellow-700',
+    pdfNombre: 'Subplaca_Puerto_Carga_USB_C.pdf',
+    videoUrl: 'https://www.youtube.com/results?search_query=reparar+centro+de+carga+tipo+c'
+  },
+  {
+    id: 'FIX-301',
+    titulo: 'Pérdida de Audio en Auricular Izquierdo',
+    categoria: 'audifonos',
+    badge: 'Audio / Diadema',
+    desc: 'Cable cortado internamente por fatiga en la entrada jack 3.5mm o desoldadura en el driver dinámico de la bocina.',
+    dificultad: 'Baja',
+    tiempoRep: '25 mins',
+    voltaje: '1.2V - 2.5V',
+    herramientas: 'Cautín, Termofit, Tijeras de precisión, Multímetro (continuidad)',
+    icon: 'fa-headphones',
+    colorIcon: 'bg-purple-100 text-purple-700',
+    pdfNombre: 'Continuidad_Drivers_Auriculares.pdf',
+    videoUrl: 'https://www.youtube.com/results?search_query=reparar+audifonos+un+lado+no+se+escucha'
+  },
+  {
+    id: 'FIX-302',
+    titulo: 'Batería Degradada en Audífonos Bluetooth',
+    categoria: 'audifonos',
+    badge: 'Audio / TWS',
+    desc: 'Descarga acelerada en menos de 15 minutos debido al agotamiento de ciclos de la microbatería de botón de litio.',
+    dificultad: 'Alta',
+    tiempoRep: '50 mins',
+    voltaje: '3.7V',
+    herramientas: 'Punta fina de soldador, Pinzas curvas ESD, Microbatería de reemplazo',
+    icon: 'fa-plug-circle-exclamation',
+    colorIcon: 'bg-rose-100 text-rose-700',
+    pdfNombre: 'Reemplazo_Microbaterias_TWS.pdf',
+    videoUrl: 'https://www.youtube.com/results?search_query=cambiar+bateria+audifonos+bluetooth'
+  }
+];
+
 export default function Home() {
   const navigate = useNavigate();
   const [categoria, setCategoria] = useState('all');
@@ -10,7 +105,7 @@ export default function Home() {
   // ================= ESTADOS DE SESIÓN Y DATOS =================
   const [usuarioActivo, setUsuarioActivo] = useState(null);
   const [accionPendiente, setAccionPendiente] = useState(null); 
-  const [problemas, setProblemas] = useState([]);
+  const [problemas, setProblemas] = useState(CATALOGO_RESPALDO);
   
   // Mi Colección
   const [miColeccion, setMiColeccion] = useState([]);
@@ -43,18 +138,37 @@ export default function Home() {
   useEffect(() => {
     // 1. Cargar sesión de usuario
     const sesion = localStorage.getItem('fixmind_user');
-    if (sesion) setUsuarioActivo(JSON.parse(sesion));
-
-    // 2. Pedir los datos reales al backend de Render
-    const cargarDiagnosticos = async () => {
+    if (sesion) {
       try {
-        // Asegúrate de que '/diagnosticos' sea la ruta correcta en tu backend. 
-        // Si tu ruta se llama '/reparaciones' o '/api/tarjetas', cámbialo aquí:
-        const res = await axios.get(`${import.meta.env.VITE_API_URL}/api/diagnosticos`);
-        setProblemas(respuesta.data);
-      } catch (error) {
-        console.error("Error al conectar con el servidor en Render:", error);
-        setProblemas([]); // Si hay error, deja el catálogo vacío sin romper la página
+        setUsuarioActivo(JSON.parse(sesion));
+      } catch (e) {
+        localStorage.removeItem('fixmind_user');
+      }
+    }
+
+    // 2. Consulta inteligente a la API de Render
+    const cargarDiagnosticos = async () => {
+      const baseUrl = import.meta.env.VITE_API_URL || 'https://fixmind.onrender.com';
+      try {
+        // Intenta primero el endpoint oficial /api/diagnosticos
+        const respuesta = await axios.get(`${baseUrl}/api/diagnosticos`, { timeout: 4000 });
+        if (Array.isArray(respuesta.data) && respuesta.data.length > 0) {
+          setProblemas(normalizarDatos(respuesta.data));
+          return;
+        }
+      } catch (errApi) {
+        try {
+          // Intento de fallback a /diagnosticos
+          const respuestaAlt = await axios.get(`${baseUrl}/diagnosticos`, { timeout: 4000 });
+          if (Array.isArray(respuestaAlt.data) && respuestaAlt.data.length > 0) {
+            setProblemas(normalizarDatos(respuestaAlt.data));
+            return;
+          }
+        } catch (errAlt) {
+          // Si el backend no tiene la ruta aún o está caído, mantiene el catálogo local
+          console.warn('Backend en Render no cuenta con el endpoint aún. Operando con catálogo local.');
+          setProblemas(CATALOGO_RESPALDO);
+        }
       }
     };
 
@@ -63,15 +177,34 @@ export default function Home() {
     // 3. Cargar "Mi Colección"
     const coleccionGuardada = localStorage.getItem('fixmind_mi_coleccion');
     if (coleccionGuardada) {
-      const colParse = JSON.parse(coleccionGuardada);
-      if (colParse.length > 0 && !String(colParse[0].id).startsWith('FIX-')) {
+      try {
+        const colParse = JSON.parse(coleccionGuardada);
+        setMiColeccion(colParse);
+      } catch (e) {
         localStorage.removeItem('fixmind_mi_coleccion');
         setMiColeccion([]);
-      } else {
-        setMiColeccion(colParse);
       }
     }
   }, []);
+
+  // Normaliza las propiedades para evitar errores si el backend usa nombres alternativos
+  const normalizarDatos = (lista) => {
+    return lista.map((item, idx) => ({
+      id: item.id || `FIX-${100 + idx}`,
+      titulo: item.titulo || item.nombre || 'Diagnóstico Técnico',
+      categoria: (item.categoria || 'controles').toLowerCase(),
+      badge: item.badge || item.categoria || 'Dispositivo',
+      desc: item.desc || item.descripcion || 'Sin descripción detallada.',
+      dificultad: item.dificultad || 'Media',
+      tiempoRep: item.tiempoRep || item.tiempo || '30 mins',
+      voltaje: item.voltaje || '3.3V',
+      herramientas: item.herramientas || 'Herramientas básicas de taller',
+      icon: item.icon || 'fa-microchip',
+      colorIcon: item.colorIcon || 'bg-teal-100 text-teal-700',
+      pdfNombre: item.pdfNombre || 'Manual_Tecnico.pdf',
+      videoUrl: item.videoUrl || null
+    }));
+  };
 
   // ================= ACCIONES DE MI COLECCIÓN =================
   const guardarEnColeccion = (item) => {
@@ -186,12 +319,17 @@ export default function Home() {
     }
   };
 
-  // Filtro corregido (soporta búsqueda por ID y por números sin romperse)
+  // Filtro protegido contra nulos o propiedades indefinidas
   const problemasFiltrados = problemas.filter((p) => {
-    const coincideCat = categoria === 'all' || p.categoria === categoria;
-    const coincideTexto = p.titulo.toLowerCase().includes(busqueda.toLowerCase()) || 
-                          p.desc.toLowerCase().includes(busqueda.toLowerCase()) ||
-                          String(p.id).toLowerCase().includes(busqueda.toLowerCase());
+    const catItem = (p.categoria || '').toLowerCase();
+    const coincideCat = categoria === 'all' || catItem === categoria.toLowerCase();
+    
+    const texto = (busqueda || '').toLowerCase();
+    const titulo = (p.titulo || '').toLowerCase();
+    const desc = (p.desc || p.descripcion || '').toLowerCase();
+    const id = String(p.id || '').toLowerCase();
+    
+    const coincideTexto = titulo.includes(texto) || desc.includes(texto) || id.includes(texto);
     return coincideCat && coincideTexto;
   });
 
