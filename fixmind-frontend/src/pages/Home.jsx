@@ -100,7 +100,37 @@ export default function Home() {
   const navigate = useNavigate();
   const [categoria, setCategoria] = useState('all');
   const [busqueda, setBusqueda] = useState('');
-  
+
+  // ================= EFECTO MAGNÉTICO Y LUZ LÍQUIDA =================
+  const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0, rotX: 0, rotY: 0 });
+  const [luzPos, setLuzPos] = useState({ x: 0, y: 0 });
+  const [enHover, setEnHover] = useState(false);
+
+  const manejarMouseMove = (e) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    // Normalizar del centro (-1 a 1) para la inclinación física
+    const centroX = rect.width / 2;
+    const centroY = rect.height / 2;
+    const normalX = (x - centroX) / centroX;
+    const normalY = (y - centroY) / centroY;
+
+    // Desplazamiento sutil hacia el mouse (máximo 12px) y rotación 3D
+    setMouseOffset({
+      x: normalX * 12,
+      y: normalY * 6,
+      rotX: -normalY * 5,
+      rotY: normalX * 6
+    });
+    setLuzPos({ x, y });
+  };
+
+  const reiniciarMouse = () => {
+    setEnHover(false);
+    setMouseOffset({ x: 0, y: 0, rotX: 0, rotY: 0 });
+  };  
   // ================= ESTADOS DE SESIÓN Y DATOS =================
   const [usuarioActivo, setUsuarioActivo] = useState(null);
   const [accionPendiente, setAccionPendiente] = useState(null); 
@@ -324,60 +354,102 @@ export default function Home() {
   return (
     <div className="w-full min-h-screen flex flex-col text-slate-800 bg-slate-50 font-sans selection:bg-teal-500 selection:text-white">
       
-      {/* ================= BARRA FLOTANTE LIQUID GLASS ================= */}
-      <div className="fixed top-4 inset-x-0 mx-auto w-[92%] max-w-6xl z-40">
-        <header className="w-full bg-white/70 backdrop-blur-xl border border-white/60 shadow-[0_8px_30px_rgb(0,0,0,0.06)] rounded-full px-5 py-2.5 flex items-center justify-between transition-all duration-300">
-          
-          {/* Logo */}
-          <div className="flex items-center gap-2.5 cursor-pointer pl-2" onClick={() => navigate('/')}>
-            <div className="w-8 h-8 rounded-full bg-teal-600/10 flex items-center justify-center text-teal-600 shadow-inner">
-              <i className="fa-solid fa-microchip text-base"></i>
+      {/* ================= BARRA FLOTANTE LIQUID GLASS INTERACTIVA ================= */}
+      <div className="fixed top-4 inset-x-0 mx-auto w-[94%] max-w-6xl z-40" style={{ perspective: '1000px' }}>
+        <header
+          onMouseEnter={() => setEnHover(true)}
+          onMouseMove={manejarMouseMove}
+          onMouseLeave={reiniciarMouse}
+          style={{
+            transform: enHover 
+              ? `translate3d(${mouseOffset.x}px, ${mouseOffset.y}px, 0) rotateX(${mouseOffset.rotX}deg) rotateY(${mouseOffset.rotY}deg)` 
+              : 'translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg)',
+            transition: enHover ? 'transform 0.08s ease-out' : 'transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1)',
+            transformStyle: 'preserve-3d'
+          }}
+          className="relative w-full bg-white/70 backdrop-blur-2xl border border-white/80 shadow-[0_12px_36px_-6px_rgba(15,23,42,0.12)] rounded-full px-5 sm:px-7 py-3 flex items-center justify-between overflow-hidden cursor-default"
+        >
+          {/* Destello de luz líquida especular que persigue al cursor */}
+          <div
+            className="pointer-events-none absolute inset-0 rounded-full transition-opacity duration-300"
+            style={{
+              opacity: enHover ? 1 : 0,
+              background: `radial-gradient(320px circle at ${luzPos.x}px ${luzPos.y}px, rgba(255, 255, 255, 0.7), transparent 70%)`
+            }}
+          />
+
+          {/* Logo FixMind con SVG vectorial nativo de alta resolución */}
+          <div className="relative z-10 flex items-center gap-3 cursor-pointer select-none group" onClick={() => navigate('/')}>
+            <div className="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center shadow-md shadow-teal-500/20 group-hover:scale-105 transition-transform">
+              <svg width="24" height="24" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <linearGradient id="logoGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                    <stop stopColor="#2dd4bf" />
+                    <stop offset="0.5" stopColor="#06b6d4" />
+                    <stop offset="1" stopColor="#3b82f6" />
+                  </linearGradient>
+                </defs>
+                {/* Chip Central */}
+                <rect x="13" y="13" width="14" height="14" rx="3.5" fill="url(#logoGrad)" />
+                {/* Núcleo interno de hardware */}
+                <circle cx="20" cy="20" r="3" fill="#0f172a" />
+                {/* Pistas de circuitos de diagnóstico */}
+                <line x1="20" y1="4" x2="20" y2="13" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
+                <line x1="20" y1="27" x2="20" y2="36" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
+                <line x1="4" y1="20" x2="13" y2="20" stroke="#06b6d4" strokeWidth="2.5" strokeLinecap="round" />
+                <line x1="27" y1="20" x2="36" y2="20" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
+                {/* Nodos de conexión */}
+                <circle cx="20" cy="4" r="2" fill="#2dd4bf" />
+                <circle cx="20" cy="36" r="2" fill="#2dd4bf" />
+                <circle cx="4" cy="20" r="2" fill="#06b6d4" />
+                <circle cx="36" cy="20" r="2" fill="#3b82f6" />
+              </svg>
             </div>
-            <span className="text-lg font-black tracking-tight text-slate-900">FixMind</span>
+            <span className="text-lg font-black tracking-tight text-slate-900 group-hover:text-teal-600 transition-colors">
+              FixMind
+            </span>
           </div>
 
           {/* Enlaces de Navegación */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-600">
-            <button onClick={() => document.getElementById('diagnostico').scrollIntoView({ behavior: 'smooth' })} className="hover:text-teal-600 transition">Diagnóstico</button>
-            <button onClick={() => setModalManuales(true)} className="hover:text-teal-600 transition">Guías y Manuales</button>
-            <button onClick={() => setModalTalleres(true)} className="hover:text-teal-600 transition">Talleres Certificados</button>
+          <nav className="relative z-10 hidden md:flex items-center gap-7 text-xs font-bold text-slate-600">
+            <button onClick={() => document.getElementById('diagnostico').scrollIntoView({ behavior: 'smooth' })} className="hover:text-teal-600 transition-colors">Diagnóstico</button>
+            <button onClick={() => setModalManuales(true)} className="hover:text-teal-600 transition-colors">Guías y Manuales</button>
+            <button onClick={() => setModalTalleres(true)} className="hover:text-teal-600 transition-colors">Talleres Certificados</button>
           </nav>
 
-          {/* Acciones de Usuario / Auth */}
-          <div className="flex items-center gap-2.5">
+          {/* Acciones & Estado de Usuario */}
+          <div className="relative z-10 flex items-center gap-2.5">
             {usuarioActivo ? (
               <>
-                {/* "Mi Colección" SOLO VISIBLE SI YA TIENE CUENTA / SESIÓN INICIADA */}
-                <button 
-                  onClick={() => setModalColeccion(true)} 
-                  className="bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 border border-teal-500/30 px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-2 shadow-sm"
+                <button
+                  onClick={() => setModalColeccion(true)}
+                  className="bg-teal-500/10 hover:bg-teal-500/20 text-teal-800 border border-teal-500/20 px-3.5 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95"
                 >
-                  <i className="fa-solid fa-box-archive text-teal-600"></i> Mi Colección ({miColeccion.length})
+                  <i className="fa-solid fa-box-archive text-teal-600"></i>
+                  <span className="hidden sm:inline">Mi Colección</span>
+                  <span className="bg-teal-600 text-white text-[10px] px-1.5 py-0.2 rounded-full font-mono">{miColeccion.length}</span>
                 </button>
 
-                {/* Perfil activo */}
-                <div className="flex items-center gap-2 bg-slate-900/5 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-200 text-xs font-bold text-slate-700">
-                  <i className="fa-solid fa-circle-user text-teal-600 text-sm"></i>
+                <div className="flex items-center gap-2 bg-slate-900/5 px-3 py-1.5 rounded-full border border-slate-200 text-xs font-bold text-slate-700">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                   <span className="max-w-[110px] truncate">{usuarioActivo.nombre}</span>
                   {usuarioActivo.rol !== 'cliente' && (
                     <button onClick={() => navigate('/tech/dashboard')} className="bg-slate-900 text-white px-2 py-0.5 rounded-full text-[10px]">Taller</button>
                   )}
-                  <button onClick={() => { localStorage.removeItem('fixmind_user'); setUsuarioActivo(null); }} className="text-red-500 hover:text-red-700 ml-1" title="Cerrar Sesión">
+                  <button onClick={() => { localStorage.removeItem('fixmind_user'); setUsuarioActivo(null); }} className="text-slate-400 hover:text-rose-600 ml-1 transition-colors" title="Cerrar sesión">
                     <i className="fa-solid fa-arrow-right-from-bracket"></i>
                   </button>
                 </div>
               </>
             ) : (
-              /* Botón único que despliega la pantalla completa */
-              <button 
+              <button
                 onClick={() => { setModoAuth('login'); setModalAuthCompleto(true); }}
-                className="bg-slate-900 hover:bg-teal-600 text-white px-5 py-2 rounded-full text-xs font-bold transition shadow-md hover:shadow-teal-500/20 flex items-center gap-2"
+                className="bg-slate-900 hover:bg-teal-600 text-white px-5 py-2 rounded-full text-xs font-bold transition-all shadow-md hover:shadow-teal-500/25 active:scale-95 flex items-center gap-2"
               >
-                <i className="fa-solid fa-user-plus text-teal-300"></i> Iniciar Sesión / Registrarse
+                <i className="fa-solid fa-user-lock text-[11px] text-teal-400"></i> Iniciar Sesión / Registrarse
               </button>
             )}
-          </div>
-
+           </div>
         </header>
       </div>
 
