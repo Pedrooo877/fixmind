@@ -350,7 +350,35 @@ export default function Home() {
     const texto = (busqueda || '').toLowerCase();
     return coincideCat && (p.titulo.toLowerCase().includes(texto) || p.desc.toLowerCase().includes(texto) || String(p.id).toLowerCase().includes(texto));
   });
+// ================= CÁLCULO DE LUZ DINÁMICA (PROGRESO EN TIEMPO REAL) =================
+  const calcularProgresoAuth = () => {
+    if (modoAuth === 'login') {
+      let p = 0;
+      if (loginForm.email.trim().length > 3 && loginForm.email.includes('@')) p += 50;
+      if (loginForm.password.trim().length >= 4) p += 50;
+      return p;
+    }
+    if (modoAuth === 'registro' && tipoCuenta === 'usuario') {
+      let p = 0;
+      if (regUsuarioForm.nombre.trim().length >= 3) p += 33.3;
+      if (regUsuarioForm.email.trim().length > 3 && regUsuarioForm.email.includes('@')) p += 33.3;
+      if (regUsuarioForm.password.trim().length >= 4) p += 33.4;
+      return Math.round(p);
+    }
+    if (modoAuth === 'registro' && tipoCuenta === 'taller') {
+      let completados = 0;
+      if (regTallerForm.rfc.trim().length >= 3) completados++;
+      if (regTallerForm.nombreTaller.trim().length >= 2) completados++;
+      if (regTallerForm.email.trim().length > 3 && regTallerForm.email.includes('@')) completados++;
+      if (regTallerForm.password.trim().length >= 4) completados++;
+      if (regTallerForm.herramientas.trim().length >= 3) completados++;
+      if (regTallerForm.experiencia.trim().length >= 3) completados++;
+      return Math.round((completados / 6) * 100);
+    }
+    return 0;
+  };
 
+  const progresoLuz = calcularProgresoAuth();
   return (
     <div className="w-full min-h-screen flex flex-col text-slate-800 bg-slate-50 font-sans selection:bg-teal-500 selection:text-white">
       
@@ -531,39 +559,76 @@ export default function Home() {
         </div>
       </main>
 
-      {/* ================= MODAL FULL-SCREEN: AUTENTICACIÓN Y REGISTRO ================= */}
+      {/* ================= MODAL FULL-SCREEN: AUTENTICACIÓN Y REGISTRO CON LUZ DINÁMICA ================= */}
       {modalAuthCompleto && (
-        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-2xl flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
+        <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-2xl flex flex-col items-center justify-start sm:justify-center p-4 sm:p-6 overflow-y-auto animate-fade-in">
           
-          {/* Botón flotante para salir de pantalla completa */}
+          {/* Botón X flotante de backdrop con icono SVG visible */}
           <button 
+            type="button"
             onClick={() => setModalAuthCompleto(false)}
-            className="fixed top-6 right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xl transition backdrop-blur-md border border-white/20 z-50"
+            className="fixed top-6 right-6 w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition backdrop-blur-md border border-white/20 z-50 shadow-2xl group cursor-pointer"
             title="Cerrar ventana"
           >
-            <i className="fa-solid fa-xmark"></i>
+            <svg className="w-5 h-5 text-white transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
+            </svg>
           </button>
 
-          <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border border-slate-200 p-6 sm:p-10 my-8 transition-all">
-            
-            {/* Header del Modal */}
-            <div className="text-center mb-8">
-              <div className="inline-flex items-center gap-2 mb-2">
+          <div 
+            style={{
+              boxShadow: `0 25px 50px -12px rgba(15, 23, 42, 0.4), 0 0 ${progresoLuz * 0.4}px rgba(45, 212, 191, ${progresoLuz / 130})`
+            }}
+            className="relative w-full max-w-xl bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-9 my-8 transition-all duration-500 overflow-hidden"
+          >
+            {/* Botón X interno de la tarjeta */}
+            <button
+              type="button"
+              onClick={() => setModalAuthCompleto(false)}
+              className="absolute top-5 right-5 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center transition z-20 group cursor-pointer"
+              title="Cerrar"
+            >
+              <svg className="w-4 h-4 transition-transform group-hover:rotate-90" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+
+            {/* Cabecera del modal */}
+            <div className="text-center mb-5">
+              <div className="inline-flex items-center gap-2 mb-1.5">
                 <span className="text-2xl font-black text-slate-900 tracking-tight">FixMind</span>
                 {tipoCuenta === 'taller' && (
-                  <span className="text-[11px] font-bold text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full border border-teal-200">Red de Talleres</span>
+                  <span className="text-[11px] font-bold text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full border border-teal-200">
+                    Red de Talleres
+                  </span>
                 )}
               </div>
-              <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto">
+              <p className="text-xs text-slate-500 max-w-sm mx-auto">
                 {modoAuth === 'login' 
                   ? 'Identifícate para agendar o acceder a tu colección.' 
                   : (tipoCuenta === 'taller' 
-                      ? 'Registra tu taller, recibe validación y comienza a recibir diagnósticos en tu zona.' 
+                      ? 'Registra tu taller, recibe validación y comienza a recibir diagnósticos.' 
                       : 'Crea tu cuenta de usuario para almacenar fallas y gestionar citas.')}
               </p>
             </div>
 
-            {/* Selector 1: Iniciar Sesión vs Crear Cuenta */}
+            {/* Haz de luz líquida interactiva (Se llena progresivamente) */}
+            <div className="w-full mb-6">
+              <div className="flex justify-between items-center mb-1.5 px-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                  {progresoLuz === 100 ? 'Listo para continuar' : 'Completando información'}
+                </span>
+                <span className="text-xs font-mono font-bold text-teal-600">{progresoLuz}%</span>
+              </div>
+              <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60 shadow-inner">
+                <div 
+                  className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-400 transition-all duration-300 shadow-[0_0_12px_rgba(45,212,191,0.85)]"
+                  style={{ width: `${progresoLuz}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Selector: Iniciar Sesión vs Crear Cuenta */}
             <div className="flex bg-slate-100 p-1 rounded-2xl mb-5">
               <button
                 type="button"
@@ -581,15 +646,17 @@ export default function Home() {
               </button>
             </div>
 
-            {/* Selector 2: Tipo de Actor (Usuario vs Taller) */}
+            {/* Selector de Perfil con Iconos SVG Nativos */}
             <div className="grid grid-cols-2 gap-3 mb-6">
               <button
                 type="button"
                 onClick={() => { setTipoCuenta('usuario'); setAuthError(''); }}
                 className={`p-3 rounded-2xl border text-left transition flex items-center gap-3 ${tipoCuenta === 'usuario' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}`}
               >
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${tipoCuenta === 'usuario' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                  <i className="fa-solid fa-user"></i>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tipoCuenta === 'usuario' ? 'bg-teal-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                  </svg>
                 </div>
                 <div>
                   <div className="text-xs font-bold text-slate-900">Soy Usuario</div>
@@ -602,8 +669,11 @@ export default function Home() {
                 onClick={() => { setTipoCuenta('taller'); setAuthError(''); }}
                 className={`p-3 rounded-2xl border text-left transition flex items-center gap-3 ${tipoCuenta === 'taller' ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20' : 'border-slate-200 bg-white hover:bg-slate-50'}`}
               >
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center text-sm ${tipoCuenta === 'taller' ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                  <i className="fa-solid fa-screwdriver-wrench"></i>
+                <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${tipoCuenta === 'taller' ? 'bg-teal-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600'}`}>
+                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
                 </div>
                 <div>
                   <div className="text-xs font-bold text-slate-900">Soy Taller</div>
@@ -612,44 +682,64 @@ export default function Home() {
               </button>
             </div>
 
-            {/* Mensajes de Error */}
+            {/* Alerta de Error */}
             {authError && (
-              <div className="mb-5 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
-                <i className="fa-solid fa-circle-exclamation text-red-500"></i> {authError}
+              <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+                <svg className="w-4 h-4 text-rose-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span>{authError}</span>
               </div>
             )}
 
-            {/* ================= FORMULARIO A: LOGIN (SEGUNDA IMAGEN) ================= */}
+            {/* ================= FORMULARIO A: LOGIN ================= */}
             {modoAuth === 'login' && (
               <form onSubmit={procesarLogin} className="space-y-4">
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Correo Electrónico</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="tu@correo.com"
-                    value={loginForm.email}
-                    onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                  />
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
+                      </svg>
+                    </span>
+                    <input
+                      type="email"
+                      required
+                      placeholder="tu@correo.com"
+                      value={loginForm.email}
+                      onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                    />
+                  </div>
                 </div>
+
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Contraseña</label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Contraseña"
-                    value={loginForm.password}
-                    onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                  />
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Contraseña"
+                      value={loginForm.password}
+                      onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                    />
+                  </div>
                 </div>
+
                 <button
                   type="submit"
-                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-all mt-2"
+                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md hover:shadow-teal-500/25 transition-all mt-2 cursor-pointer"
                 >
                   Entrar
                 </button>
+
                 <div className="text-center pt-2">
                   <span 
                     onClick={() => { setModoAuth('registro'); setAuthError(''); }}
@@ -666,43 +756,68 @@ export default function Home() {
               <form onSubmit={procesarRegistroUsuario} className="space-y-4">
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Nombre Completo</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Pedro Zarzosa"
-                    value={regUsuarioForm.nombre}
-                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, nombre: e.target.value })}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                  />
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Tu Nombre Completo"
+                      value={regUsuarioForm.nombre}
+                      onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, nombre: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                    />
+                  </div>
                 </div>
+
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Correo Electrónico</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="tu@correo.com"
-                    value={regUsuarioForm.email}
-                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, email: e.target.value })}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                  />
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M16 12a4 4 0 10-8 0 4 4 0 008 0zm0 0v1.5a2.5 2.5 0 005 0V12a9 9 0 10-9 9m4.5-1.206a8.959 8.959 0 01-4.5 1.207" />
+                      </svg>
+                    </span>
+                    <input
+                      type="email"
+                      required
+                      placeholder="tu@correo.com"
+                      value={regUsuarioForm.email}
+                      onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, email: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                    />
+                  </div>
                 </div>
+
                 <div>
                   <label className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block mb-1.5">Contraseña</label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Crea tu contraseña"
-                    value={regUsuarioForm.password}
-                    onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, password: e.target.value })}
-                    className="w-full border border-slate-200 rounded-xl p-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
-                  />
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                      </svg>
+                    </span>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Crea tu contraseña"
+                      value={regUsuarioForm.password}
+                      onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, password: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl pl-10 pr-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                    />
+                  </div>
                 </div>
+
                 <button
                   type="submit"
-                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-all mt-2"
+                  className="w-full bg-[#0d9488] hover:bg-[#0f766e] text-white py-3.5 rounded-xl font-bold text-sm shadow-md hover:shadow-teal-500/25 transition-all mt-2 cursor-pointer"
                 >
                   Registrarse como Usuario
                 </button>
+
                 <div className="text-center pt-2">
                   <span 
                     onClick={() => { setModoAuth('login'); setAuthError(''); }}
@@ -714,10 +829,10 @@ export default function Home() {
               </form>
             )}
 
-            {/* ================= FORMULARIO C: REGISTRO TALLER (TERCERA IMAGEN) ================= */}
+            {/* ================= FORMULARIO C: REGISTRO TALLER ================= */}
             {modoAuth === 'registro' && tipoCuenta === 'taller' && (
-              <form onSubmit={procesarRegistroTaller} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <form onSubmit={procesarRegistroTaller} className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">ID Único Técnico / RFC</label>
                     <input
@@ -742,29 +857,42 @@ export default function Home() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Correo Electrónico de Contacto</label>
-                  <input
-                    type="email"
-                    required
-                    placeholder="contacto@electrofix.com"
-                    value={regTallerForm.email}
-                    onChange={(e) => setRegTallerForm({ ...regTallerForm, email: e.target.value })}
-                    className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Correo de Contacto</label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="contacto@electrofix.com"
+                      value={regTallerForm.email}
+                      onChange={(e) => setRegTallerForm({ ...regTallerForm, email: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Contraseña de Acceso</label>
+                    <input
+                      type="password"
+                      required
+                      placeholder="Contraseña"
+                      value={regTallerForm.password}
+                      onChange={(e) => setRegTallerForm({ ...regTallerForm, password: e.target.value })}
+                      className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                    />
+                  </div>
                 </div>
 
                 {/* Especialidades */}
-                <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-2.5">¿En qué te especializas?</span>
-                  <div className="flex flex-wrap gap-4">
+                <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200">
+                  <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-2">¿En qué te especializas?</span>
+                  <div className="flex flex-wrap gap-3">
                     {['Controles', 'Celulares', 'Audífonos', 'Consolas', 'Laptops'].map((esp) => (
                       <label key={esp} className="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
                         <input
                           type="checkbox"
                           checked={regTallerForm.especialidades.includes(esp)}
                           onChange={() => handleToggleEspecialidad(esp)}
-                          className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4"
+                          className="rounded text-teal-600 focus:ring-teal-500 w-4 h-4 cursor-pointer"
                         />
                         {esp}
                       </label>
@@ -773,22 +901,22 @@ export default function Home() {
                 </div>
 
                 {/* Textareas */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Herramientas Principales</label>
                     <textarea
                       rows={2}
-                      placeholder="Cautín JBC, Estación de calor, Microscopio trinocular..."
+                      placeholder="Cautín JBC, Estación de calor..."
                       value={regTallerForm.herramientas}
                       onChange={(e) => setRegTallerForm({ ...regTallerForm, herramientas: e.target.value })}
                       className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
                     ></textarea>
                   </div>
                   <div>
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Años de Experiencia y Referencias</label>
+                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Experiencia / Referencias</label>
                     <textarea
                       rows={2}
-                      placeholder="5 años en microsoldadura. Enlace a Google Maps..."
+                      placeholder="5 años en microelectrónica..."
                       value={regTallerForm.experiencia}
                       onChange={(e) => setRegTallerForm({ ...regTallerForm, experiencia: e.target.value })}
                       className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
@@ -797,17 +925,17 @@ export default function Home() {
                 </div>
 
                 {/* Dropzone de fotos */}
-                <div>
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Fotografías del Local o Banco de Trabajo</label>
-                  <div className="border-2 border-dashed border-slate-200 hover:border-teal-400 rounded-2xl p-4 text-center bg-slate-50/50 cursor-pointer transition">
-                    <p className="text-xs text-slate-600 font-medium">Haz clic para subir fotos o arrastra y suelta</p>
-                    <p className="text-[10px] text-slate-400 mt-0.5">PNG o JPG hasta 10MB</p>
-                  </div>
+                <div className="border-2 border-dashed border-slate-200 hover:border-teal-400 rounded-2xl p-3.5 text-center bg-slate-50/50 cursor-pointer transition">
+                  <svg className="w-6 h-6 text-slate-400 mx-auto mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                  </svg>
+                  <p className="text-xs text-slate-600 font-medium">Haz clic para subir fotos del local o banco de trabajo</p>
+                  <p className="text-[10px] text-slate-400">PNG o JPG hasta 10MB</p>
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md mt-2"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-all shadow-md mt-2 cursor-pointer"
                 >
                   Enviar Solicitud de Registro
                 </button>
