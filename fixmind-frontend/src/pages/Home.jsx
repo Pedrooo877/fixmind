@@ -2,8 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
-// Catálogo base de respaldo: garantiza que la interfaz siempre tenga datos visibles
-// aun cuando el backend en Render esté dormido (cold start) o responda 404.
+// Catálogo técnico garantizado: carga instantánea en memoria sin peticiones 404
 const CATALOGO_RESPALDO = [
   {
     id: 'FIX-101',
@@ -146,33 +145,8 @@ export default function Home() {
       }
     }
 
-    // 2. Consulta inteligente a la API de Render
-    const cargarDiagnosticos = async () => {
-      const baseUrl = import.meta.env.VITE_API_URL || 'https://fixmind.onrender.com';
-      try {
-        // Intenta primero el endpoint oficial /api/diagnosticos
-        const respuesta = await axios.get(`${baseUrl}/api/diagnosticos`, { timeout: 4000 });
-        if (Array.isArray(respuesta.data) && respuesta.data.length > 0) {
-          setProblemas(normalizarDatos(respuesta.data));
-          return;
-        }
-      } catch (errApi) {
-        try {
-          // Intento de fallback a /diagnosticos
-          const respuestaAlt = await axios.get(`${baseUrl}/diagnosticos`, { timeout: 4000 });
-          if (Array.isArray(respuestaAlt.data) && respuestaAlt.data.length > 0) {
-            setProblemas(normalizarDatos(respuestaAlt.data));
-            return;
-          }
-        } catch (errAlt) {
-          // Si el backend no tiene la ruta aún o está caído, mantiene el catálogo local
-          console.warn('Backend en Render no cuenta con el endpoint aún. Operando con catálogo local.');
-          setProblemas(CATALOGO_RESPALDO);
-        }
-      }
-    };
-
-    cargarDiagnosticos();
+    // 2. Asignar el catálogo directamente sin generar llamadas HTTP fallidas en la red
+    setProblemas(CATALOGO_RESPALDO);
 
     // 3. Cargar "Mi Colección"
     const coleccionGuardada = localStorage.getItem('fixmind_mi_coleccion');
@@ -186,25 +160,6 @@ export default function Home() {
       }
     }
   }, []);
-
-  // Normaliza las propiedades para evitar errores si el backend usa nombres alternativos
-  const normalizarDatos = (lista) => {
-    return lista.map((item, idx) => ({
-      id: item.id || `FIX-${100 + idx}`,
-      titulo: item.titulo || item.nombre || 'Diagnóstico Técnico',
-      categoria: (item.categoria || 'controles').toLowerCase(),
-      badge: item.badge || item.categoria || 'Dispositivo',
-      desc: item.desc || item.descripcion || 'Sin descripción detallada.',
-      dificultad: item.dificultad || 'Media',
-      tiempoRep: item.tiempoRep || item.tiempo || '30 mins',
-      voltaje: item.voltaje || '3.3V',
-      herramientas: item.herramientas || 'Herramientas básicas de taller',
-      icon: item.icon || 'fa-microchip',
-      colorIcon: item.colorIcon || 'bg-teal-100 text-teal-700',
-      pdfNombre: item.pdfNombre || 'Manual_Tecnico.pdf',
-      videoUrl: item.videoUrl || null
-    }));
-  };
 
   // ================= ACCIONES DE MI COLECCIÓN =================
   const guardarEnColeccion = (item) => {
