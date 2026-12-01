@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 
@@ -152,8 +152,8 @@ function TarjetaModal({ abierto, alCerrar, titulo, subtitulo, badge, ancho = 'ma
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        style={brillo ? { boxShadow: brillo } : undefined}
-        className={`relative w-full ${ancho} max-h-[90vh] bg-white rounded-3xl border border-slate-200/90 shadow-2xl flex flex-col overflow-hidden transition-shadow duration-300`}
+        style={brillo ? { boxShadow: brillo, willChange: 'box-shadow' } : undefined}
+        className={`relative w-full ${ancho} max-h-[90vh] bg-white rounded-3xl border border-slate-200/90 shadow-2xl flex flex-col overflow-hidden transition-[box-shadow] duration-200`}
       >
         <div className="shrink-0 flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-slate-100 bg-white">
           <div className="min-w-0">
@@ -171,7 +171,7 @@ function TarjetaModal({ abierto, alCerrar, titulo, subtitulo, badge, ancho = 'ma
             type="button"
             onClick={alCerrar}
             aria-label="Cerrar tarjeta"
-            className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 flex items-center justify-center transition cursor-pointer"
+            className="shrink-0 w-9 h-9 rounded-full bg-slate-100 hover:bg-rose-100 text-slate-500 hover:text-rose-600 flex items-center justify-center transition-colors duration-150 cursor-pointer"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -192,10 +192,12 @@ export default function Home() {
   const [categoria, setCategoria] = useState('all');
   const [busqueda, setBusqueda] = useState('');
 
-  // ================= EFECTO MAGNÉTICO Y LUZ LÍQUIDA =================
+  // ================= EFECTO MAGNÉTICO Y LUZ LÍQUIDA CON RAF =================
   const [mouseOffset, setMouseOffset] = useState({ x: 0, y: 0, rotX: 0, rotY: 0 });
   const [luzPos, setLuzPos] = useState({ x: 0, y: 0 });
   const [enHover, setEnHover] = useState(false);
+  const rafRef = useRef(null);
+  const pendingPointerRef = useRef(null);
 
   const manejarMouseMove = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -206,19 +208,42 @@ export default function Home() {
     const normalX = (x - centroX) / centroX;
     const normalY = (y - centroY) / centroY;
 
-    setMouseOffset({
-      x: normalX * 10,
-      y: normalY * 5,
-      rotX: -normalY * 4,
-      rotY: normalX * 5
-    });
-    setLuzPos({ x, y });
+    pendingPointerRef.current = {
+      offset: {
+        x: normalX * 10,
+        y: normalY * 5,
+        rotX: -normalY * 4,
+        rotY: normalX * 5
+      },
+      luz: { x, y }
+    };
+
+    if (!rafRef.current) {
+      rafRef.current = requestAnimationFrame(() => {
+        if (pendingPointerRef.current) {
+          setMouseOffset(pendingPointerRef.current.offset);
+          setLuzPos(pendingPointerRef.current.luz);
+        }
+        rafRef.current = null;
+      });
+    }
   };
 
   const reiniciarMouse = () => {
+    if (rafRef.current) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    pendingPointerRef.current = null;
     setEnHover(false);
     setMouseOffset({ x: 0, y: 0, rotX: 0, rotY: 0 });
   };
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   // ================= CONTROL UNIFICADO DE TARJETAS Y BURBUJA =================
   const [modalActivo, setModalActivo] = useState(null);
@@ -290,7 +315,6 @@ export default function Home() {
 
   // ================= CARGA INICIAL (SESIÓN AISLADA POR PESTAÑA EN sessionStorage) =================
   useEffect(() => {
-    // Limpiar restos viejos que causaban sesión compartida en localStorage
     localStorage.removeItem('fixmind_user');
     localStorage.removeItem('fixmind_clientes_db');
     localStorage.removeItem('fixmind_talleres_db');
@@ -304,7 +328,6 @@ export default function Home() {
         setUsuarioActivo(parsed);
         cargarColeccionDeUsuario(parsed.id_usuario);
 
-        // Verificar que el token siga vigente en el backend
         axios
           .get(`${API_URL}/auth/me`, {
             headers: { Authorization: `Bearer ${token}` }
@@ -596,7 +619,7 @@ export default function Home() {
       {modalActivo === 'perfil' && usuarioActivo && (
         <div
           onClick={cerrarModales}
-          className="fixed inset-0 z-30 bg-slate-950/15 backdrop-blur-[1px] transition-opacity"
+          className="fixed inset-0 z-30 bg-slate-950/15 transition-opacity duration-150"
         />
       )}
 
@@ -611,14 +634,15 @@ export default function Home() {
               transform: enHover
                 ? `translate3d(${mouseOffset.x}px, ${mouseOffset.y}px, 0) rotateX(${mouseOffset.rotX}deg) rotateY(${mouseOffset.rotY}deg)`
                 : 'translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg)',
-              transition: enHover ? 'transform 0.08s ease-out' : 'transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1)',
-              transformStyle: 'preserve-3d'
+              transition: enHover ? 'none' : 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)',
+              transformStyle: 'preserve-3d',
+              willChange: 'transform'
             }}
             className="relative w-full bg-white/80 backdrop-blur-2xl border border-white/90 shadow-[0_12px_36px_-6px_rgba(15,23,42,0.12)] rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 cursor-default"
           >
             <div className="pointer-events-none absolute inset-0 rounded-full overflow-hidden">
               <div
-                className="absolute inset-0 transition-opacity duration-300"
+                className="absolute inset-0 transition-opacity duration-200"
                 style={{
                   opacity: enHover ? 1 : 0,
                   background: `radial-gradient(320px circle at ${luzPos.x}px ${luzPos.y}px, rgba(255, 255, 255, 0.75), transparent 70%)`
@@ -628,7 +652,7 @@ export default function Home() {
 
             {/* Logo FixMind */}
             <div className="relative z-10 flex items-center gap-2.5 cursor-pointer select-none group shrink-0" onClick={() => navigate('/')}>
-              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900 flex items-center justify-center shadow-md shadow-teal-500/20 group-hover:scale-105 transition-transform">
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900 flex items-center justify-center shadow-md shadow-teal-500/20 group-hover:scale-105 transition-transform duration-200">
                 <svg width="22" height="22" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <defs>
                     <linearGradient id="logoGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
@@ -649,7 +673,7 @@ export default function Home() {
                   <circle cx="36" cy="20" r="2" fill="#3b82f6" />
                 </svg>
               </div>
-              <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 group-hover:text-teal-600 transition-colors">
+              <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 group-hover:text-teal-600 transition-colors duration-150">
                 FixMind
               </span>
             </div>
@@ -662,7 +686,7 @@ export default function Home() {
                   cerrarModales();
                   document.getElementById('diagnostico')?.scrollIntoView({ behavior: 'smooth' });
                 }}
-                className="hover:text-teal-600 transition-colors cursor-pointer"
+                className="hover:text-teal-600 transition-colors duration-150 cursor-pointer"
               >
                 Diagnóstico
               </button>
@@ -672,14 +696,14 @@ export default function Home() {
                   setManualActivo(null);
                   abrirModal('manuales');
                 }}
-                className="hover:text-teal-600 transition-colors cursor-pointer"
+                className="hover:text-teal-600 transition-colors duration-150 cursor-pointer"
               >
                 Guías y Manuales
               </button>
               <button
                 type="button"
                 onClick={() => abrirModal('talleres')}
-                className="hover:text-teal-600 transition-colors cursor-pointer"
+                className="hover:text-teal-600 transition-colors duration-150 cursor-pointer"
               >
                 Talleres Certificados
               </button>
@@ -692,7 +716,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => abrirModal('coleccion')}
-                    className="bg-teal-500/10 hover:bg-teal-500/20 text-teal-800 border border-teal-500/25 px-3 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                    className="bg-teal-500/10 hover:bg-teal-500/20 text-teal-800 border border-teal-500/25 px-3 py-1.5 rounded-full text-xs font-bold transition-[background-color,transform] duration-150 flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
                     title="Ver Mi Colección"
                   >
                     <svg className="w-3.5 h-3.5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -707,7 +731,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => (modalActivo === 'perfil' ? cerrarModales() : abrirModal('perfil'))}
-                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer select-none ${
+                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-bold transition-[background-color,border-color,transform] duration-150 shadow-sm active:scale-95 cursor-pointer select-none ${
                       modalActivo === 'perfil'
                         ? 'bg-teal-50 border-teal-400 text-teal-900 ring-2 ring-teal-500/20'
                         : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
@@ -717,7 +741,7 @@ export default function Home() {
                     <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
                     <span className="max-w-[110px] truncate">{usuarioActivo.nombre}</span>
                     <svg
-                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-300 ${
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
                         modalActivo === 'perfil' ? 'rotate-180 text-teal-600' : ''
                       }`}
                       fill="none"
@@ -733,14 +757,14 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => abrirModal('login')}
-                    className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition shadow-sm active:scale-95 cursor-pointer"
+                    className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition-[background-color,transform] duration-150 shadow-sm active:scale-95 cursor-pointer"
                   >
                     Iniciar Sesión
                   </button>
                   <button
                     type="button"
                     onClick={() => abrirModal('registro')}
-                    className="bg-slate-900 hover:bg-teal-600 text-white px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition shadow-md active:scale-95 cursor-pointer"
+                    className="bg-slate-900 hover:bg-teal-600 text-white px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition-[background-color,transform] duration-150 shadow-md active:scale-95 cursor-pointer"
                   >
                     Crear Cuenta
                   </button>
@@ -754,7 +778,7 @@ export default function Home() {
             BURBUJA FLOTANTE DE PERFIL (BAJO EL MENÚ CON ANIMACIÓN DE GOTA)
            ======================================================================== */}
         {modalActivo === 'perfil' && usuarioActivo && (
-          <div className="absolute right-0 top-full mt-3.5 w-[calc(100vw-2rem)] sm:w-[375px] z-50 animate-gota">
+          <div className="absolute right-0 top-full mt-3.5 w-[calc(100vw-2rem)] sm:w-[375px] z-50 animate-gota" style={{ willChange: 'transform, opacity' }}>
             <div className="pointer-events-none absolute -top-2 right-12 w-4 h-4 bg-white/95 border-l border-t border-white rotate-45 rounded-tl-sm shadow-[-2px_-2px_6px_rgba(15,23,42,0.05)]" />
 
             <div className="relative bg-white/95 backdrop-blur-2xl rounded-[28px] border border-white/90 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5 max-h-[calc(100vh-110px)] flex flex-col overflow-hidden">
@@ -772,7 +796,7 @@ export default function Home() {
                   type="button"
                   onClick={cerrarModales}
                   aria-label="Cerrar burbuja de perfil"
-                  className="shrink-0 w-8 h-8 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-500 hover:text-rose-600 flex items-center justify-center transition cursor-pointer"
+                  className="shrink-0 w-8 h-8 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-500 hover:text-rose-600 flex items-center justify-center transition-colors duration-150 cursor-pointer"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -816,7 +840,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => abrirModal('coleccion')}
-                    className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition-colors duration-150 shadow-sm cursor-pointer"
                   >
                     Abrir Mi Colección ({miColeccion.length})
                   </button>
@@ -828,7 +852,7 @@ export default function Home() {
                         cerrarModales();
                         navigate(usuarioActivo.rol === 'admin' ? '/admin' : '/tech/dashboard');
                       }}
-                      className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+                      className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors duration-150 cursor-pointer"
                     >
                       Ir al Panel de Control
                     </button>
@@ -837,7 +861,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => abrirModal('cerrar_sesion')}
-                    className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition cursor-pointer"
+                    className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition-colors duration-150 cursor-pointer"
                   >
                     Cerrar Sesión
                   </button>
@@ -880,14 +904,14 @@ export default function Home() {
                 setManualActivo(null);
                 abrirModal('manuales');
               }}
-              className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-teal-200 border border-white/15 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-teal-200 border border-white/15 transition-colors duration-150 cursor-pointer"
             >
               Guías y Manuales
             </button>
             <button
               type="button"
               onClick={() => abrirModal('talleres')}
-              className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-teal-200 border border-white/15 cursor-pointer"
+              className="px-3.5 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-xs font-semibold text-teal-200 border border-white/15 transition-colors duration-150 cursor-pointer"
             >
               Talleres Certificados
             </button>
@@ -899,13 +923,14 @@ export default function Home() {
       <main id="diagnostico" className="w-full flex-grow max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 relative">
         <style>{`
           @keyframes flujoOla {
-            0% { transform: translateX(0); }
-            100% { transform: translateX(-50%); }
+            0% { transform: translate3d(0, 0, 0); }
+            100% { transform: translate3d(-50%, 0, 0); }
           }
           .anim-olas {
             display: flex;
             width: 200%;
             animation: flujoOla 7s linear infinite;
+            will-change: transform;
           }
         `}</style>
 
@@ -915,7 +940,7 @@ export default function Home() {
               key={cat}
               type="button"
               onClick={() => setCategoria(cat)}
-              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition cursor-pointer ${
+              className={`px-4 py-1.5 rounded-full border text-xs font-semibold capitalize transition-colors duration-150 cursor-pointer ${
                 categoria === cat
                   ? 'border-teal-500 bg-teal-50 text-teal-700 shadow-sm'
                   : 'bg-white/80 border-slate-300 text-slate-600 hover:bg-white'
@@ -930,11 +955,14 @@ export default function Home() {
           {problemasFiltrados.map((item) => (
             <div
               key={item.id}
-              className="group relative bg-white/75 backdrop-blur-xl border border-white/90 rounded-3xl p-6 shadow-[0_10px_30px_rgba(15,23,42,0.05)] hover:shadow-[0_20px_45px_rgba(45,212,191,0.18)] hover:border-teal-400/60 hover:bg-white/95 transition-all duration-500 flex flex-col justify-between overflow-hidden"
+              className="group relative bg-white/75 backdrop-blur-xl border border-white/90 rounded-3xl p-6 shadow-[0_10px_30px_rgba(15,23,42,0.05)] hover:shadow-[0_20px_45px_rgba(45,212,191,0.18)] hover:border-teal-400/60 hover:bg-white/95 transition-[background-color,border-color,box-shadow] duration-300 flex flex-col justify-between overflow-hidden"
             >
-              <div className="pointer-events-none absolute -top-12 -left-12 w-40 h-40 bg-gradient-to-br from-white/90 via-white/30 to-transparent rounded-full blur-xl group-hover:scale-150 transition-transform duration-700" />
+              <div
+                className="pointer-events-none absolute -top-12 -left-12 w-40 h-40 bg-gradient-to-br from-white/90 via-white/30 to-transparent rounded-full blur-xl group-hover:scale-150 transition-transform duration-500"
+                style={{ willChange: 'transform' }}
+              />
 
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-700 z-0">
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 overflow-hidden opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-0">
                 <div className="anim-olas text-teal-500/10 fill-current h-full">
                   <svg viewBox="0 0 600 120" preserveAspectRatio="none" className="w-1/2 h-full shrink-0">
                     <path d="M0,45 C150,95 300,10 450,55 C520,75 560,30 600,45 L600,120 L0,120 Z" />
@@ -947,7 +975,7 @@ export default function Home() {
 
               <div className="relative z-10">
                 <div className="flex items-center justify-between mb-4">
-                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform duration-300 ${item.colorIcon || 'bg-teal-50'}`}>
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform duration-200 ${item.colorIcon || 'bg-teal-50'}`}>
                     {renderIconoSVG(item)}
                   </div>
                   <span className="font-mono text-xs font-bold text-teal-700 bg-teal-50/90 border border-teal-200/80 px-2.5 py-0.5 rounded-full shadow-sm">
@@ -958,14 +986,14 @@ export default function Home() {
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
                   {item.badge || 'Equipo'}
                 </span>
-                <h3 className="text-lg font-black text-slate-900 mb-1.5 group-hover:text-teal-700 transition-colors">
+                <h3 className="text-lg font-black text-slate-900 mb-1.5 group-hover:text-teal-700 transition-colors duration-150">
                   {item.titulo}
                 </h3>
                 <p className="text-slate-500 text-xs line-clamp-2 leading-relaxed">
                   {item.desc}
                 </p>
 
-                <div className="max-h-0 opacity-0 group-hover:max-h-48 group-hover:opacity-100 overflow-hidden transition-all duration-500 ease-in-out mt-1">
+                <div className="max-h-0 opacity-0 group-hover:max-h-48 group-hover:opacity-100 overflow-hidden transition-[max-height,opacity] duration-300 ease-in-out mt-1">
                   <div className="pt-3 pb-1 border-t border-slate-100/80 space-y-2">
                     <div className="grid grid-cols-3 gap-1.5 text-center">
                       <div className="bg-slate-50/90 p-1.5 rounded-xl border border-slate-200/50">
@@ -998,7 +1026,7 @@ export default function Home() {
                     setFichaActiva(item);
                     abrirModal('ficha');
                   }}
-                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                  className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2 rounded-xl text-xs font-bold transition-colors duration-150 flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                 >
                   <svg className="w-3.5 h-3.5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
@@ -1012,7 +1040,7 @@ export default function Home() {
                       setManualActivo(item);
                       abrirModal('manuales');
                     }}
-                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition cursor-pointer"
+                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer"
                   >
                     <svg className="w-3.5 h-3.5 text-rose-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
@@ -1022,7 +1050,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={() => window.open(item.videoUrl, '_blank')}
-                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition cursor-pointer"
+                    className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer"
                   >
                     <svg className="w-3.5 h-3.5 text-red-600" fill="currentColor" viewBox="0 0 24 24">
                       <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
@@ -1033,7 +1061,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => intentarAgendar(item.titulo)}
-                  className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer"
+                  className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-xl text-xs font-bold transition-colors duration-150 shadow-sm cursor-pointer"
                 >
                   Agendar Reparación
                 </button>
@@ -1064,7 +1092,7 @@ export default function Home() {
           </div>
           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-400 transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-400 transition-[width] duration-200"
               style={{ width: `${progresoLogin}%` }}
             />
           </div>
@@ -1074,7 +1102,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => { setTipoCuenta('usuario'); setAuthError(''); }}
-            className={`p-3 rounded-2xl border text-left transition flex items-center gap-2.5 cursor-pointer ${
+            className={`p-3 rounded-2xl border text-left transition-colors duration-150 flex items-center gap-2.5 cursor-pointer ${
               tipoCuenta === 'usuario'
                 ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20'
                 : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -1094,7 +1122,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => { setTipoCuenta('taller'); setAuthError(''); }}
-            className={`p-3 rounded-2xl border text-left transition flex items-center gap-2.5 cursor-pointer ${
+            className={`p-3 rounded-2xl border text-left transition-colors duration-150 flex items-center gap-2.5 cursor-pointer ${
               tipoCuenta === 'taller'
                 ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20'
                 : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -1129,7 +1157,7 @@ export default function Home() {
               placeholder="tu@correo.com"
               value={loginForm.email}
               onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
+              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition-colors duration-150 disabled:opacity-60"
             />
           </div>
 
@@ -1142,14 +1170,14 @@ export default function Home() {
               placeholder="Contraseña"
               value={loginForm.password}
               onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
+              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition-colors duration-150 disabled:opacity-60"
             />
           </div>
 
           <button
             type="submit"
             disabled={cargandoAuth}
-            className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition cursor-pointer"
+            className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-colors duration-150 cursor-pointer"
           >
             {cargandoAuth ? 'Verificando credenciales...' : 'Entrar'}
           </button>
@@ -1191,7 +1219,7 @@ export default function Home() {
           </div>
           <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden p-0.5 border border-slate-200/60">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-400 transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-teal-500 via-cyan-400 to-emerald-400 transition-[width] duration-200"
               style={{ width: `${progresoRegistro}%` }}
             />
           </div>
@@ -1201,7 +1229,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => { setTipoCuenta('usuario'); setAuthError(''); }}
-            className={`p-3 rounded-2xl border text-left transition flex items-center gap-2.5 cursor-pointer ${
+            className={`p-3 rounded-2xl border text-left transition-colors duration-150 flex items-center gap-2.5 cursor-pointer ${
               tipoCuenta === 'usuario'
                 ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20'
                 : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -1221,7 +1249,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => { setTipoCuenta('taller'); setAuthError(''); }}
-            className={`p-3 rounded-2xl border text-left transition flex items-center gap-2.5 cursor-pointer ${
+            className={`p-3 rounded-2xl border text-left transition-colors duration-150 flex items-center gap-2.5 cursor-pointer ${
               tipoCuenta === 'taller'
                 ? 'border-teal-500 bg-teal-50/70 ring-2 ring-teal-500/20'
                 : 'border-slate-200 bg-white hover:bg-slate-50'
@@ -1257,7 +1285,7 @@ export default function Home() {
                 placeholder="Tu Nombre Completo"
                 value={regUsuarioForm.nombre}
                 onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, nombre: e.target.value })}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition-colors duration-150 disabled:opacity-60"
               />
             </div>
 
@@ -1270,7 +1298,7 @@ export default function Home() {
                 placeholder="tu@correo.com"
                 value={regUsuarioForm.email}
                 onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, email: e.target.value })}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition-colors duration-150 disabled:opacity-60"
               />
             </div>
 
@@ -1284,14 +1312,14 @@ export default function Home() {
                 placeholder="Mínimo 4 caracteres"
                 value={regUsuarioForm.password}
                 onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, password: e.target.value })}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition-colors duration-150 disabled:opacity-60"
               />
             </div>
 
             <button
               type="submit"
               disabled={cargandoAuth}
-              className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition cursor-pointer"
+              className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition-colors duration-150 cursor-pointer"
             >
               {cargandoAuth ? 'Guardando cuenta...' : 'Registrarse como Usuario'}
             </button>
@@ -1395,7 +1423,7 @@ export default function Home() {
               </div>
             </div>
 
-            <label className="block border-2 border-dashed border-slate-200 hover:border-teal-400 rounded-2xl p-3 text-center bg-slate-50/50 cursor-pointer transition">
+            <label className="block border-2 border-dashed border-slate-200 hover:border-teal-400 rounded-2xl p-3 text-center bg-slate-50/50 cursor-pointer transition-colors duration-150">
               <input
                 type="file"
                 accept="image/*"
@@ -1411,7 +1439,7 @@ export default function Home() {
             <button
               type="submit"
               disabled={cargandoAuth}
-              className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-500 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-md cursor-pointer"
+              className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-500 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors duration-150 shadow-md cursor-pointer"
             >
               {cargandoAuth ? 'Guardando taller...' : 'Enviar Solicitud de Registro'}
             </button>
@@ -1452,14 +1480,14 @@ export default function Home() {
             <button
               type="button"
               onClick={cerrarModales}
-              className="py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition cursor-pointer"
+              className="py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition-colors duration-150 cursor-pointer"
             >
               Cancelar
             </button>
             <button
               type="button"
               onClick={confirmarCierreSesion}
-              className="py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-md cursor-pointer"
+              className="py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors duration-150 shadow-md cursor-pointer"
             >
               Sí, cerrar sesión
             </button>
@@ -1513,14 +1541,14 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() => intentarGuardarColeccion(fichaActiva)}
-                className="flex-1 bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 rounded-xl text-xs transition shadow-md cursor-pointer"
+                className="flex-1 bg-teal-600 hover:bg-teal-700 text-white font-bold py-3 rounded-xl text-xs transition-colors duration-150 shadow-md cursor-pointer"
               >
                 Guardar en Mi Colección
               </button>
               <button
                 type="button"
                 onClick={() => intentarAgendar(fichaActiva.titulo)}
-                className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 rounded-xl text-xs transition cursor-pointer"
+                className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 rounded-xl text-xs transition-colors duration-150 cursor-pointer"
               >
                 Agendar Reparación
               </button>
@@ -1547,7 +1575,7 @@ export default function Home() {
             </div>
           ) : (
             miColeccion.map((elem) => (
-              <div key={elem.id} className="p-4 border border-slate-200 rounded-2xl flex items-center justify-between gap-3 bg-slate-50/70 hover:bg-white transition">
+              <div key={elem.id} className="p-4 border border-slate-200 rounded-2xl flex items-center justify-between gap-3 bg-slate-50/70 hover:bg-white transition-colors duration-150">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${elem.colorIcon || 'bg-slate-100'}`}>
                     {renderIconoSVG(elem)}
@@ -1563,7 +1591,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => eliminarDeColeccion(elem.id)}
-                  className="text-rose-500 hover:bg-rose-50 p-2 rounded-lg transition shrink-0 cursor-pointer"
+                  className="text-rose-500 hover:bg-rose-50 p-2 rounded-lg transition-colors duration-150 shrink-0 cursor-pointer"
                   title="Eliminar de mi colección"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1622,7 +1650,7 @@ export default function Home() {
           </div>
           <button
             type="submit"
-            className="w-full bg-teal-600 hover:bg-teal-700 text-white py-3 rounded-xl text-xs font-bold transition shadow-md cursor-pointer"
+            className="w-full bg-teal-600 hover:bg-teal-700 text-white py-3 rounded-xl text-xs font-bold transition-colors duration-150 shadow-md cursor-pointer"
           >
             Confirmar Cita
           </button>
@@ -1650,7 +1678,7 @@ export default function Home() {
             <button
               type="button"
               onClick={cerrarModales}
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-xs transition cursor-pointer"
+              className="w-full bg-slate-900 hover:bg-slate-800 text-white font-bold py-2.5 rounded-xl text-xs transition-colors duration-150 cursor-pointer"
             >
               Cerrar
             </button>
@@ -1666,7 +1694,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => setManualActivo(item)}
-                  className="shrink-0 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold border border-rose-200 transition cursor-pointer"
+                  className="shrink-0 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold border border-rose-200 transition-colors duration-150 cursor-pointer"
                 >
                   Ver PDF
                 </button>
