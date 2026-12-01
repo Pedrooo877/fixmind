@@ -152,7 +152,6 @@ function TarjetaModal({ abierto, alCerrar, titulo, subtitulo, badge, ancho = 'ma
         style={brillo ? { boxShadow: brillo } : undefined}
         className={`relative w-full ${ancho} max-h-[90vh] bg-white rounded-3xl border border-slate-200/90 shadow-2xl flex flex-col overflow-hidden transition-shadow duration-300`}
       >
-        {/* Cabecera fija con botón cerrar siempre accesible */}
         <div className="shrink-0 flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-slate-100 bg-white">
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
@@ -177,7 +176,6 @@ function TarjetaModal({ abierto, alCerrar, titulo, subtitulo, badge, ancho = 'ma
           </button>
         </div>
 
-        {/* Contenido desplazable (nunca se queda trabado ni corta botones) */}
         <div className="flex-1 overflow-y-auto overscroll-contain px-6 py-5">
           {children}
         </div>
@@ -219,8 +217,8 @@ export default function Home() {
     setMouseOffset({ x: 0, y: 0, rotX: 0, rotY: 0 });
   };
 
-  // ================= CONTROL UNIFICADO DE TARJETAS INDEPENDIENTES =================
-  // Valores posibles: null | 'login' | 'registro' | 'perfil' | 'cerrar_sesion' | 'coleccion' | 'ficha' | 'agendar' | 'manuales' | 'talleres'
+  // ================= CONTROL UNIFICADO DE TARJETAS Y BURBUJA =================
+  // Valores: null | 'login' | 'registro' | 'perfil' | 'cerrar_sesion' | 'coleccion' | 'ficha' | 'agendar' | 'manuales' | 'talleres'
   const [modalActivo, setModalActivo] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -247,7 +245,6 @@ export default function Home() {
   const [problemas] = useState(CATALOGO_RESPALDO);
   const [miColeccion, setMiColeccion] = useState([]);
 
-  // Datos activos para tarjetas de catálogo
   const [fichaActiva, setFichaActiva] = useState(null);
   const [problemaSeleccionado, setProblemaSeleccionado] = useState('');
   const [manualActivo, setManualActivo] = useState(null);
@@ -258,7 +255,7 @@ export default function Home() {
   });
 
   // ================= ESTADOS DE AUTENTICACIÓN =================
-  const [tipoCuenta, setTipoCuenta] = useState('usuario'); // 'usuario' | 'taller'
+  const [tipoCuenta, setTipoCuenta] = useState('usuario');
   const [authError, setAuthError] = useState('');
 
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
@@ -296,13 +293,17 @@ export default function Home() {
     }
   }, []);
 
-  // Bloqueo limpio del fondo + tecla Escape cuando hay una tarjeta abierta
+  // Tecla Escape para cualquier tarjeta o burbuja; bloqueo de fondo solo en modales centrados
   useEffect(() => {
     if (!modalActivo) {
       document.body.style.overflow = '';
       return;
     }
-    document.body.style.overflow = 'hidden';
+    if (modalActivo !== 'perfil') {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
     const manejarTecla = (e) => {
       if (e.key === 'Escape') cerrarModales();
     };
@@ -519,7 +520,7 @@ export default function Home() {
 
   return (
     <div className="w-full min-h-screen flex flex-col text-slate-800 bg-slate-50 font-sans selection:bg-teal-500 selection:text-white">
-      
+
       {/* ================= NOTIFICACIÓN FLOTANTE (TOAST) ================= */}
       {toast && (
         <div className="fixed bottom-5 right-5 z-[60] max-w-sm bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center gap-3 animate-fade-in">
@@ -528,149 +529,262 @@ export default function Home() {
         </div>
       )}
 
-      {/* ================= BARRA FLOTANTE LIQUID GLASS ================= */}
-      <div className="fixed top-4 inset-x-0 mx-auto w-[94%] max-w-6xl z-40" style={{ perspective: '1000px' }}>
-        <header
-          onMouseEnter={() => setEnHover(true)}
-          onMouseMove={manejarMouseMove}
-          onMouseLeave={reiniciarMouse}
-          style={{
-            transform: enHover
-              ? `translate3d(${mouseOffset.x}px, ${mouseOffset.y}px, 0) rotateX(${mouseOffset.rotX}deg) rotateY(${mouseOffset.rotY}deg)`
-              : 'translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg)',
-            transition: enHover ? 'transform 0.08s ease-out' : 'transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1)',
-            transformStyle: 'preserve-3d'
-          }}
-          className="relative w-full bg-white/80 backdrop-blur-2xl border border-white/90 shadow-[0_12px_36px_-6px_rgba(15,23,42,0.12)] rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 cursor-default"
-        >
-          {/* Capa interna para el reflejo de luz sin recortar elementos externos */}
-          <div className="pointer-events-none absolute inset-0 rounded-full overflow-hidden">
-            <div
-              className="absolute inset-0 transition-opacity duration-300"
-              style={{
-                opacity: enHover ? 1 : 0,
-                background: `radial-gradient(320px circle at ${luzPos.x}px ${luzPos.y}px, rgba(255, 255, 255, 0.75), transparent 70%)`
-              }}
-            />
-          </div>
+      {/* Capa invisible para cerrar la burbuja de perfil al hacer clic fuera */}
+      {modalActivo === 'perfil' && usuarioActivo && (
+        <div
+          onClick={cerrarModales}
+          className="fixed inset-0 z-30 bg-slate-950/15 backdrop-blur-[1px] transition-opacity"
+        />
+      )}
 
-          {/* Logo FixMind */}
-          <div className="relative z-10 flex items-center gap-2.5 cursor-pointer select-none group shrink-0" onClick={() => navigate('/')}>
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900 flex items-center justify-center shadow-md shadow-teal-500/20 group-hover:scale-105 transition-transform">
-              <svg width="22" height="22" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <defs>
-                  <linearGradient id="logoGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#2dd4bf" />
-                    <stop offset="0.5" stopColor="#06b6d4" />
-                    <stop offset="1" stopColor="#3b82f6" />
-                  </linearGradient>
-                </defs>
-                <rect x="13" y="13" width="14" height="14" rx="3.5" fill="url(#logoGrad)" />
-                <circle cx="20" cy="20" r="3" fill="#0f172a" />
-                <line x1="20" y1="4" x2="20" y2="13" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="20" y1="27" x2="20" y2="36" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="4" y1="20" x2="13" y2="20" stroke="#06b6d4" strokeWidth="2.5" strokeLinecap="round" />
-                <line x1="27" y1="20" x2="36" y2="20" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
-                <circle cx="20" cy="4" r="2" fill="#2dd4bf" />
-                <circle cx="20" cy="36" r="2" fill="#2dd4bf" />
-                <circle cx="4" cy="20" r="2" fill="#06b6d4" />
-                <circle cx="36" cy="20" r="2" fill="#3b82f6" />
-              </svg>
+      {/* ================= BARRA FLOTANTE LIQUID GLASS + BURBUJA DE PERFIL ================= */}
+      <div className="fixed top-4 inset-x-0 mx-auto w-[94%] max-w-6xl z-40">
+        <div style={{ perspective: '1000px' }}>
+          <header
+            onMouseEnter={() => setEnHover(true)}
+            onMouseMove={manejarMouseMove}
+            onMouseLeave={reiniciarMouse}
+            style={{
+              transform: enHover
+                ? `translate3d(${mouseOffset.x}px, ${mouseOffset.y}px, 0) rotateX(${mouseOffset.rotX}deg) rotateY(${mouseOffset.rotY}deg)`
+                : 'translate3d(0, 0, 0) rotateX(0deg) rotateY(0deg)',
+              transition: enHover ? 'transform 0.08s ease-out' : 'transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1)',
+              transformStyle: 'preserve-3d'
+            }}
+            className="relative w-full bg-white/80 backdrop-blur-2xl border border-white/90 shadow-[0_12px_36px_-6px_rgba(15,23,42,0.12)] rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 cursor-default"
+          >
+            {/* Reflejo de luz especular */}
+            <div className="pointer-events-none absolute inset-0 rounded-full overflow-hidden">
+              <div
+                className="absolute inset-0 transition-opacity duration-300"
+                style={{
+                  opacity: enHover ? 1 : 0,
+                  background: `radial-gradient(320px circle at ${luzPos.x}px ${luzPos.y}px, rgba(255, 255, 255, 0.75), transparent 70%)`
+                }}
+              />
             </div>
-            <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 group-hover:text-teal-600 transition-colors">
-              FixMind
-            </span>
-          </div>
 
-          {/* Enlaces de Navegación */}
-          <nav className="relative z-10 hidden md:flex items-center gap-6 text-xs font-bold text-slate-600">
-            <button
-              type="button"
-              onClick={() => document.getElementById('diagnostico')?.scrollIntoView({ behavior: 'smooth' })}
-              className="hover:text-teal-600 transition-colors cursor-pointer"
-            >
-              Diagnóstico
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setManualActivo(null);
-                abrirModal('manuales');
-              }}
-              className="hover:text-teal-600 transition-colors cursor-pointer"
-            >
-              Guías y Manuales
-            </button>
-            <button
-              type="button"
-              onClick={() => abrirModal('talleres')}
-              className="hover:text-teal-600 transition-colors cursor-pointer"
-            >
-              Talleres Certificados
-            </button>
-          </nav>
+            {/* Logo FixMind */}
+            <div className="relative z-10 flex items-center gap-2.5 cursor-pointer select-none group shrink-0" onClick={() => navigate('/')}>
+              <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-slate-900 flex items-center justify-center shadow-md shadow-teal-500/20 group-hover:scale-105 transition-transform">
+                <svg width="22" height="22" viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="logoGrad" x1="0" y1="0" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+                      <stop stopColor="#2dd4bf" />
+                      <stop offset="0.5" stopColor="#06b6d4" />
+                      <stop offset="1" stopColor="#3b82f6" />
+                    </linearGradient>
+                  </defs>
+                  <rect x="13" y="13" width="14" height="14" rx="3.5" fill="url(#logoGrad)" />
+                  <circle cx="20" cy="20" r="3" fill="#0f172a" />
+                  <line x1="20" y1="4" x2="20" y2="13" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
+                  <line x1="20" y1="27" x2="20" y2="36" stroke="#2dd4bf" strokeWidth="2.5" strokeLinecap="round" />
+                  <line x1="4" y1="20" x2="13" y2="20" stroke="#06b6d4" strokeWidth="2.5" strokeLinecap="round" />
+                  <line x1="27" y1="20" x2="36" y2="20" stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx="20" cy="4" r="2" fill="#2dd4bf" />
+                  <circle cx="20" cy="36" r="2" fill="#2dd4bf" />
+                  <circle cx="4" cy="20" r="2" fill="#06b6d4" />
+                  <circle cx="36" cy="20" r="2" fill="#3b82f6" />
+                </svg>
+              </div>
+              <span className="text-base sm:text-lg font-black tracking-tight text-slate-900 group-hover:text-teal-600 transition-colors">
+                FixMind
+              </span>
+            </div>
 
-          {/* Acciones Directas (cada botón abre su propia tarjeta independiente) */}
-          <div className="relative z-10 flex items-center gap-2 shrink-0">
-            {usuarioActivo ? (
-              <>
+            {/* Enlaces de Navegación */}
+            <nav className="relative z-10 hidden md:flex items-center gap-6 text-xs font-bold text-slate-600">
+              <button
+                type="button"
+                onClick={() => {
+                  cerrarModales();
+                  document.getElementById('diagnostico')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+                className="hover:text-teal-600 transition-colors cursor-pointer"
+              >
+                Diagnóstico
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setManualActivo(null);
+                  abrirModal('manuales');
+                }}
+                className="hover:text-teal-600 transition-colors cursor-pointer"
+              >
+                Guías y Manuales
+              </button>
+              <button
+                type="button"
+                onClick={() => abrirModal('talleres')}
+                className="hover:text-teal-600 transition-colors cursor-pointer"
+              >
+                Talleres Certificados
+              </button>
+            </nav>
+
+            {/* Acciones de Usuario (sin botón Salir redundante) */}
+            <div className="relative z-10 flex items-center gap-2 shrink-0">
+              {usuarioActivo ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => abrirModal('coleccion')}
+                    className="bg-teal-500/10 hover:bg-teal-500/20 text-teal-800 border border-teal-500/25 px-3 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
+                    title="Ver Mi Colección"
+                  >
+                    <svg className="w-3.5 h-3.5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                    </svg>
+                    <span className="hidden lg:inline">Colección</span>
+                    <span className="bg-teal-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none">
+                      {miColeccion.length}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => (modalActivo === 'perfil' ? cerrarModales() : abrirModal('perfil'))}
+                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-xs font-bold transition-all shadow-sm active:scale-95 cursor-pointer select-none ${
+                      modalActivo === 'perfil'
+                        ? 'bg-teal-50 border-teal-400 text-teal-900 ring-2 ring-teal-500/20'
+                        : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                    }`}
+                    title="Ver Información de Perfil"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
+                    <span className="max-w-[110px] truncate">{usuarioActivo.nombre}</span>
+                    <svg
+                      className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-300 ${
+                        modalActivo === 'perfil' ? 'rotate-180 text-teal-600' : ''
+                      }`}
+                      fill="none"
+                      stroke="currentColor"
+                      viewBox="0 0 24 24"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.5" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => abrirModal('login')}
+                    className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition shadow-sm active:scale-95 cursor-pointer"
+                  >
+                    Iniciar Sesión
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => abrirModal('registro')}
+                    className="bg-slate-900 hover:bg-teal-600 text-white px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition shadow-md active:scale-95 cursor-pointer"
+                  >
+                    Crear Cuenta
+                  </button>
+                </>
+              )}
+            </div>
+          </header>
+        </div>
+
+        {/* ========================================================================
+            BURBUJA FLOTANTE DE PERFIL (BAJO EL MENÚ CON ANIMACIÓN DE GOTA)
+           ======================================================================== */}
+        {modalActivo === 'perfil' && usuarioActivo && (
+          <div className="absolute right-0 top-full mt-3.5 w-[calc(100vw-2rem)] sm:w-[375px] z-50 animate-gota">
+            {/* Gota conectora superior apuntando al botón de usuario */}
+            <div className="pointer-events-none absolute -top-2 right-12 w-4 h-4 bg-white/95 border-l border-t border-white rotate-45 rounded-tl-sm shadow-[-2px_-2px_6px_rgba(15,23,42,0.05)]" />
+
+            <div className="relative bg-white/95 backdrop-blur-2xl rounded-[28px] border border-white/90 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5 max-h-[calc(100vh-110px)] flex flex-col overflow-hidden">
+              {/* Cabecera fija de la burbuja */}
+              <div className="shrink-0 flex items-start justify-between gap-3 px-5 pt-5 pb-3.5 border-b border-slate-100/90">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-base font-black text-slate-900 tracking-tight">Información de Perfil</h3>
+                    <span className="text-[11px] font-bold text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full border border-teal-200">
+                      {usuarioActivo.rol === 'tech' ? 'Taller' : 'Cliente'}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Detalles de tu cuenta activa en FixMind.</p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => abrirModal('coleccion')}
-                  className="bg-teal-500/10 hover:bg-teal-500/20 text-teal-800 border border-teal-500/25 px-3 py-1.5 rounded-full text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95 cursor-pointer"
-                  title="Ver Mi Colección"
+                  onClick={cerrarModales}
+                  aria-label="Cerrar burbuja de perfil"
+                  className="shrink-0 w-8 h-8 rounded-full bg-rose-50 hover:bg-rose-100 text-rose-500 hover:text-rose-600 flex items-center justify-center transition cursor-pointer"
                 >
-                  <svg className="w-3.5 h-3.5 text-teal-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.5" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
                   </svg>
-                  <span className="hidden lg:inline">Colección</span>
-                  <span className="bg-teal-600 text-white text-[10px] px-1.5 py-0.5 rounded-full font-mono leading-none">
-                    {miColeccion.length}
-                  </span>
                 </button>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={() => abrirModal('perfil')}
-                  className="flex items-center gap-2 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-full border border-slate-200 text-xs font-bold text-slate-800 transition shadow-sm active:scale-95 cursor-pointer"
-                  title="Ver Información de Perfil"
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="max-w-[90px] truncate">{usuarioActivo.nombre}</span>
-                </button>
+              {/* Cuerpo con scroll libre */}
+              <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
+                <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/80">
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 flex items-center justify-center text-white text-lg font-black shadow-md shrink-0">
+                    {(usuarioActivo.nombre || 'U').charAt(0).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-sm font-extrabold text-slate-900 truncate">{usuarioActivo.nombre}</h4>
+                    <p className="text-xs text-slate-500 truncate">{usuarioActivo.email || 'usuario@fixmind.com'}</p>
+                    <span className="inline-flex items-center gap-1.5 mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Sesión Activa
+                    </span>
+                  </div>
+                </div>
 
-                <button
-                  type="button"
-                  onClick={() => abrirModal('cerrar_sesion')}
-                  className="flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 px-3 py-1.5 rounded-full text-xs font-bold transition active:scale-95 cursor-pointer"
-                  title="Cerrar Sesión"
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                  </svg>
-                  <span className="hidden sm:inline">Salir</span>
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => abrirModal('login')}
-                  className="bg-white hover:bg-slate-100 text-slate-800 border border-slate-200 px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition shadow-sm active:scale-95 cursor-pointer"
-                >
-                  Iniciar Sesión
-                </button>
-                <button
-                  type="button"
-                  onClick={() => abrirModal('registro')}
-                  className="bg-slate-900 hover:bg-teal-600 text-white px-3.5 sm:px-4 py-2 rounded-full text-xs font-bold transition shadow-md active:scale-95 cursor-pointer"
-                >
-                  Crear Cuenta
-                </button>
-              </>
-            )}
+                <div className="space-y-2 text-xs">
+                  <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">ID de Usuario</span>
+                    <span className="font-mono font-bold text-slate-800">{usuarioActivo.id_usuario || 'CLI-01'}</span>
+                  </div>
+                  <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Tipo de Cuenta</span>
+                    <span className="font-extrabold text-teal-700 capitalize">{usuarioActivo.rol || 'cliente'}</span>
+                  </div>
+                  <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
+                    <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Elementos en Colección</span>
+                    <span className="font-bold text-slate-800">{miColeccion.length} guardados</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => abrirModal('coleccion')}
+                    className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                  >
+                    Abrir Mi Colección ({miColeccion.length})
+                  </button>
+
+                  {usuarioActivo.rol !== 'cliente' && usuarioActivo.rol !== 'usuario' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        cerrarModales();
+                        navigate(usuarioActivo.rol === 'admin' ? '/admin' : '/tech/dashboard');
+                      }}
+                      className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
+                    >
+                      Ir al Panel de Control
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => abrirModal('cerrar_sesion')}
+                    className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition cursor-pointer"
+                  >
+                    Cerrar Sesión
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-        </header>
+        )}
       </div>
 
       {/* ================= HERO & BUSCADOR ================= */}
@@ -698,7 +812,6 @@ export default function Home() {
             />
           </div>
 
-          {/* Accesos rápidos en móvil */}
           <div className="flex md:hidden justify-center gap-2 mt-5 flex-wrap">
             <button
               type="button"
@@ -883,7 +996,6 @@ export default function Home() {
         ancho="max-w-md"
         brillo={`0 25px 50px -12px rgba(15, 23, 42, 0.45), 0 0 ${progresoLogin * 0.35}px rgba(45, 212, 191, ${progresoLogin / 140})`}
       >
-        {/* Barra de progreso */}
         <div className="mb-5">
           <div className="flex justify-between items-center mb-1.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -899,7 +1011,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Selector de tipo de cuenta */}
         <div className="grid grid-cols-2 gap-3 mb-5">
           <button
             type="button"
@@ -1009,7 +1120,6 @@ export default function Home() {
         ancho="max-w-lg"
         brillo={`0 25px 50px -12px rgba(15, 23, 42, 0.45), 0 0 ${progresoRegistro * 0.35}px rgba(45, 212, 191, ${progresoRegistro / 140})`}
       >
-        {/* Barra de progreso */}
         <div className="mb-5">
           <div className="flex justify-between items-center mb-1.5">
             <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -1025,7 +1135,6 @@ export default function Home() {
           </div>
         </div>
 
-        {/* Selector de tipo de cuenta */}
         <div className="grid grid-cols-2 gap-3 mb-5">
           <button
             type="button"
@@ -1246,83 +1355,7 @@ export default function Home() {
       </TarjetaModal>
 
       {/* ========================================================================
-          TARJETA INDEPENDIENTE 3: INFORMACIÓN DE PERFIL
-         ======================================================================== */}
-      <TarjetaModal
-        abierto={modalActivo === 'perfil' && Boolean(usuarioActivo)}
-        alCerrar={cerrarModales}
-        titulo="Información de Perfil"
-        subtitulo="Detalles de tu cuenta activa en FixMind."
-        badge={usuarioActivo?.rol === 'tech' ? 'Taller' : 'Cliente'}
-        ancho="max-w-md"
-      >
-        {usuarioActivo && (
-          <div className="space-y-5">
-            <div className="flex items-center gap-4 p-4 rounded-2xl bg-slate-50 border border-slate-200/80">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 flex items-center justify-center text-white text-xl font-black shadow-md shrink-0">
-                {(usuarioActivo.nombre || 'U').charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <h4 className="text-base font-extrabold text-slate-900 truncate">{usuarioActivo.nombre}</h4>
-                <p className="text-xs text-slate-500 truncate">{usuarioActivo.email || 'usuario@fixmind.com'}</p>
-                <span className="inline-flex items-center gap-1.5 mt-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  Sesión Activa
-                </span>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">ID de Usuario</span>
-                <span className="font-mono font-bold text-slate-800">{usuarioActivo.id_usuario || 'CLI-01'}</span>
-              </div>
-              <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Tipo de Cuenta</span>
-                <span className="font-extrabold text-teal-700 capitalize">{usuarioActivo.rol || 'cliente'}</span>
-              </div>
-              <div className="flex justify-between items-center bg-slate-50 p-3 rounded-xl border border-slate-100">
-                <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Elementos en Colección</span>
-                <span className="font-bold text-slate-800">{miColeccion.length} guardados</span>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2.5 pt-2 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => abrirModal('coleccion')}
-                className="w-full py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-sm cursor-pointer"
-              >
-                Abrir Mi Colección ({miColeccion.length})
-              </button>
-
-              {usuarioActivo.rol !== 'cliente' && usuarioActivo.rol !== 'usuario' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    cerrarModales();
-                    navigate(usuarioActivo.rol === 'admin' ? '/admin' : '/tech/dashboard');
-                  }}
-                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition cursor-pointer"
-                >
-                  Ir al Panel de Control
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => abrirModal('cerrar_sesion')}
-                className="w-full py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 text-xs font-bold transition cursor-pointer"
-              >
-                Cerrar Sesión
-              </button>
-            </div>
-          </div>
-        )}
-      </TarjetaModal>
-
-      {/* ========================================================================
-          TARJETA INDEPENDIENTE 4: CERRAR SESIÓN
+          TARJETA INDEPENDIENTE 3: CERRAR SESIÓN
          ======================================================================== */}
       <TarjetaModal
         abierto={modalActivo === 'cerrar_sesion' && Boolean(usuarioActivo)}
@@ -1360,7 +1393,7 @@ export default function Home() {
       </TarjetaModal>
 
       {/* ========================================================================
-          TARJETA INDEPENDIENTE 5: FICHA TÉCNICA
+          TARJETA INDEPENDIENTE 4: FICHA TÉCNICA
          ======================================================================== */}
       <TarjetaModal
         abierto={modalActivo === 'ficha' && Boolean(fichaActiva)}
@@ -1422,7 +1455,7 @@ export default function Home() {
       </TarjetaModal>
 
       {/* ========================================================================
-          TARJETA INDEPENDIENTE 6: MI COLECCIÓN
+          TARJETA INDEPENDIENTE 5: MI COLECCIÓN
          ======================================================================== */}
       <TarjetaModal
         abierto={modalActivo === 'coleccion' && Boolean(usuarioActivo)}
@@ -1469,7 +1502,7 @@ export default function Home() {
       </TarjetaModal>
 
       {/* ========================================================================
-          TARJETA INDEPENDIENTE 7: AGENDAR CITA
+          TARJETA INDEPENDIENTE 6: AGENDAR CITA
          ======================================================================== */}
       <TarjetaModal
         abierto={modalActivo === 'agendar'}
@@ -1522,7 +1555,7 @@ export default function Home() {
       </TarjetaModal>
 
       {/* ========================================================================
-          TARJETA INDEPENDIENTE 8: GUÍAS Y MANUALES
+          TARJETA INDEPENDIENTE 7: GUÍAS Y MANUALES
          ======================================================================== */}
       <TarjetaModal
         abierto={modalActivo === 'manuales'}
@@ -1569,7 +1602,7 @@ export default function Home() {
       </TarjetaModal>
 
       {/* ========================================================================
-          TARJETA INDEPENDIENTE 9: TALLERES CERTIFICADOS
+          TARJETA INDEPENDIENTE 8: TALLERES CERTIFICADOS
          ======================================================================== */}
       <TarjetaModal
         abierto={modalActivo === 'talleres'}
