@@ -1,5 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
+
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:8000').replace(/\/+$/, '');
 
 // Catálogo técnico garantizado en memoria
 const CATALOGO_RESPALDO = [
@@ -218,7 +221,6 @@ export default function Home() {
   };
 
   // ================= CONTROL UNIFICADO DE TARJETAS Y BURBUJA =================
-  // Valores: null | 'login' | 'registro' | 'perfil' | 'cerrar_sesion' | 'coleccion' | 'ficha' | 'agendar' | 'manuales' | 'talleres'
   const [modalActivo, setModalActivo] = useState(null);
   const [toast, setToast] = useState(null);
 
@@ -257,6 +259,7 @@ export default function Home() {
   // ================= ESTADOS DE AUTENTICACIÓN =================
   const [tipoCuenta, setTipoCuenta] = useState('usuario');
   const [authError, setAuthError] = useState('');
+  const [cargandoAuth, setCargandoAuth] = useState(false);
 
   const [loginForm, setLoginForm] = useState({ email: '', password: '' });
   const [regUsuarioForm, setRegUsuarioForm] = useState({ nombre: '', email: '', password: '' });
@@ -271,29 +274,64 @@ export default function Home() {
     nombreFoto: ''
   });
 
-  // ================= CARGA INICIAL =================
-  useEffect(() => {
-    const sesion = localStorage.getItem('fixmind_user');
-    if (sesion) {
-      try {
-        setUsuarioActivo(JSON.parse(sesion));
-      } catch {
-        localStorage.removeItem('fixmind_user');
-      }
+  // Helper de colección aislada por usuario
+  const cargarColeccionDeUsuario = (idUsuario) => {
+    if (!idUsuario) {
+      setMiColeccion([]);
+      return;
     }
+    try {
+      const guardada = localStorage.getItem(`fixmind_coleccion_${idUsuario}`);
+      setMiColeccion(guardada ? JSON.parse(guardada) : []);
+    } catch {
+      setMiColeccion([]);
+    }
+  };
 
-    const coleccionGuardada = localStorage.getItem('fixmind_mi_coleccion');
-    if (coleccionGuardada) {
+  // ================= CARGA INICIAL (SESIÓN AISLADA POR PESTAÑA EN sessionStorage) =================
+  useEffect(() => {
+    // Limpiar restos viejos que causaban sesión compartida en localStorage
+    localStorage.removeItem('fixmind_user');
+    localStorage.removeItem('fixmind_clientes_db');
+    localStorage.removeItem('fixmind_talleres_db');
+
+    const token = sessionStorage.getItem('fixmind_token');
+    const sesionLocal = sessionStorage.getItem('fixmind_session_user');
+
+    if (token && sesionLocal) {
       try {
-        setMiColeccion(JSON.parse(coleccionGuardada));
+        const parsed = JSON.parse(sesionLocal);
+        setUsuarioActivo(parsed);
+        cargarColeccionDeUsuario(parsed.id_usuario);
+
+        // Verificar que el token siga vigente en el backend
+        axios
+          .get(`${API_URL}/auth/me`, {
+            headers: { Authorization: `Bearer ${token}` }
+          })
+          .then((res) => {
+            if (res.data?.usuario) {
+              setUsuarioActivo(res.data.usuario);
+              sessionStorage.setItem('fixmind_session_user', JSON.stringify(res.data.usuario));
+              cargarColeccionDeUsuario(res.data.usuario.id_usuario);
+            }
+          })
+          .catch((err) => {
+            if (err.response?.status === 401) {
+              sessionStorage.removeItem('fixmind_token');
+              sessionStorage.removeItem('fixmind_session_user');
+              setUsuarioActivo(null);
+              setMiColeccion([]);
+            }
+          });
       } catch {
-        localStorage.removeItem('fixmind_mi_coleccion');
-        setMiColeccion([]);
+        sessionStorage.removeItem('fixmind_token');
+        sessionStorage.removeItem('fixmind_session_user');
       }
     }
   }, []);
 
-  // Tecla Escape para cualquier tarjeta o burbuja; bloqueo de fondo solo en modales centrados
+  // Tecla Escape para cualquier tarjeta o burbuja
   useEffect(() => {
     if (!modalActivo) {
       document.body.style.overflow = '';
@@ -315,22 +353,26 @@ export default function Home() {
   }, [modalActivo]);
 
   // ================= ACCIONES DE COLECCIÓN Y CITAS =================
-  const guardarEnColeccion = (item) => {
-    const existe = miColeccion.some((c) => c.id === item.id);
-    if (existe) {
+  const guardarEnColeccion = (item, usuarioForzado = null) => {
+    const u = usuarioForzado || usuarioActivo;
+    if (!u) return;
+    const key = `fixmind_coleccion_${u.id_usuario}`;
+    const actual = JSON.parse(localStorage.getItem(key) || '[]');
+    if (actual.some((c) => c.id === item.id)) {
       mostrarToast('Este elemento ya está guardado en Tu Colección.', 'info');
       return;
     }
-    const nuevaColeccion = [...miColeccion, item];
+    const nuevaColeccion = [...actual, item];
     setMiColeccion(nuevaColeccion);
-    localStorage.setItem('fixmind_mi_coleccion', JSON.stringify(nuevaColeccion));
+    localStorage.setItem(key, JSON.stringify(nuevaColeccion));
     mostrarToast(`"${item.titulo}" se guardó en tu colección.`);
   };
 
   const eliminarDeColeccion = (id) => {
+    if (!usuarioActivo) return;
     const nuevaColeccion = miColeccion.filter((c) => c.id !== id);
     setMiColeccion(nuevaColeccion);
-    localStorage.setItem('fixmind_mi_coleccion', JSON.stringify(nuevaColeccion));
+    localStorage.setItem(`fixmind_coleccion_${usuarioActivo.id_usuario}`, JSON.stringify(nuevaColeccion));
     mostrarToast('Elemento eliminado de tu colección.', 'info');
   };
 
@@ -353,7 +395,7 @@ export default function Home() {
     }
   };
 
-  // ================= AUTH HANDLERS =================
+  // ================= AUTH HANDLERS (CONECTADOS A SUPABASE VIA RENDER) =================
   const handleToggleEspecialidad = (esp) => {
     const actuales = regTallerForm.especialidades;
     if (actuales.includes(esp)) {
@@ -363,9 +405,11 @@ export default function Home() {
     }
   };
 
-  const finalizarSesion = (usuarioInfo) => {
+  const finalizarSesion = (usuarioInfo, token) => {
+    sessionStorage.setItem('fixmind_token', token);
+    sessionStorage.setItem('fixmind_session_user', JSON.stringify(usuarioInfo));
     setUsuarioActivo(usuarioInfo);
-    localStorage.setItem('fixmind_user', JSON.stringify(usuarioInfo));
+    cargarColeccionDeUsuario(usuarioInfo.id_usuario);
     setAuthError('');
 
     if (accionPendiente?.tipo === 'agendar') {
@@ -375,7 +419,7 @@ export default function Home() {
       return;
     }
     if (accionPendiente?.tipo === 'guardar_coleccion') {
-      guardarEnColeccion(accionPendiente.payload);
+      guardarEnColeccion(accionPendiente.payload, usuarioInfo);
       setAccionPendiente(null);
       setModalActivo(null);
       return;
@@ -386,90 +430,109 @@ export default function Home() {
   };
 
   const confirmarCierreSesion = () => {
-    localStorage.removeItem('fixmind_user');
+    sessionStorage.removeItem('fixmind_token');
+    sessionStorage.removeItem('fixmind_session_user');
     setUsuarioActivo(null);
+    setMiColeccion([]);
     setModalActivo(null);
     mostrarToast('Has cerrado sesión correctamente.', 'info');
   };
 
-  const procesarLogin = (e) => {
+  const extraerErrorServidor = (err) => {
+    if (err.response?.data?.message) return err.response.data.message;
+    if (err.code === 'ECONNABORTED') return 'El servidor en Render tardó demasiado en despertar. Intenta de nuevo en unos segundos.';
+    return 'No se pudo conectar con el servidor. Verifica que tu backend en Render esté encendido.';
+  };
+
+  const procesarLogin = async (e) => {
     e.preventDefault();
     setAuthError('');
+    setCargandoAuth(true);
 
-    if (tipoCuenta === 'usuario') {
-      const clientesDB = JSON.parse(localStorage.getItem('fixmind_clientes_db')) || [];
-      const user = clientesDB.find((u) => u.email === loginForm.email.trim());
-      if (!user) {
-        setAuthError('Usuario no encontrado. Crea una cuenta primero.');
-        return;
-      }
-      if (user.password !== loginForm.password) {
-        setAuthError('Contraseña incorrecta.');
-        return;
-      }
-      finalizarSesion({ id_usuario: user.id_usuario, nombre: user.nombre, email: user.email, rol: 'cliente' });
-    } else {
-      const talleresDB = JSON.parse(localStorage.getItem('fixmind_talleres_db')) || [];
-      const taller = talleresDB.find((t) => t.email === loginForm.email.trim());
-      if (!taller) {
-        if (loginForm.email.trim() === 'contacto@electrofix.com' && loginForm.password === '123456') {
-          finalizarSesion({ id_usuario: 'TEC-SUR-01', nombre: 'ElectroFix Sur', email: loginForm.email.trim(), rol: 'tech' });
-          return;
-        }
-        setAuthError('Taller no encontrado o solicitud en revisión.');
-        return;
-      }
-      if (taller.password !== loginForm.password) {
-        setAuthError('Contraseña incorrecta.');
-        return;
-      }
-      finalizarSesion({ id_usuario: taller.rfc, nombre: taller.nombreTaller, email: taller.email, rol: 'tech' });
+    try {
+      const res = await axios.post(
+        `${API_URL}/auth/login`,
+        {
+          email: loginForm.email.trim().toLowerCase(),
+          password: loginForm.password,
+          rol: tipoCuenta === 'taller' ? 'tech' : 'cliente'
+        },
+        { timeout: 35000 }
+      );
+
+      setLoginForm({ email: '', password: '' });
+      finalizarSesion(res.data.usuario, res.data.token);
+    } catch (err) {
+      setAuthError(extraerErrorServidor(err));
+    } finally {
+      setCargandoAuth(false);
     }
   };
 
-  const procesarRegistroUsuario = (e) => {
+  const procesarRegistroUsuario = async (e) => {
     e.preventDefault();
     setAuthError('');
-    const clientesDB = JSON.parse(localStorage.getItem('fixmind_clientes_db')) || [];
-    if (clientesDB.some((u) => u.email === regUsuarioForm.email.trim())) {
-      setAuthError('Este correo ya está registrado.');
-      return;
+    setCargandoAuth(true);
+
+    try {
+      const res = await axios.post(
+        `${API_URL}/auth/registro`,
+        {
+          nombre: regUsuarioForm.nombre.trim(),
+          email: regUsuarioForm.email.trim().toLowerCase(),
+          password: regUsuarioForm.password,
+          rol: 'cliente'
+        },
+        { timeout: 35000 }
+      );
+
+      setRegUsuarioForm({ nombre: '', email: '', password: '' });
+      finalizarSesion(res.data.usuario, res.data.token);
+    } catch (err) {
+      setAuthError(extraerErrorServidor(err));
+    } finally {
+      setCargandoAuth(false);
     }
-    const nuevo = {
-      id_usuario: 'CLI-' + Date.now().toString().slice(-4),
-      nombre: regUsuarioForm.nombre.trim(),
-      email: regUsuarioForm.email.trim(),
-      password: regUsuarioForm.password,
-      rol: 'cliente'
-    };
-    clientesDB.push(nuevo);
-    localStorage.setItem('fixmind_clientes_db', JSON.stringify(clientesDB));
-    setRegUsuarioForm({ nombre: '', email: '', password: '' });
-    finalizarSesion(nuevo);
   };
 
-  const procesarRegistroTaller = (e) => {
+  const procesarRegistroTaller = async (e) => {
     e.preventDefault();
     setAuthError('');
-    const talleresDB = JSON.parse(localStorage.getItem('fixmind_talleres_db')) || [];
-    if (talleresDB.some((t) => t.email === regTallerForm.email.trim())) {
-      setAuthError('Este correo de taller ya está registrado.');
-      return;
+    setCargandoAuth(true);
+
+    try {
+      const res = await axios.post(
+        `${API_URL}/auth/registro`,
+        {
+          id_usuario: regTallerForm.rfc.trim(),
+          nombre: regTallerForm.nombreTaller.trim(),
+          email: regTallerForm.email.trim().toLowerCase(),
+          password: regTallerForm.password,
+          rol: 'tech',
+          especialidades: regTallerForm.especialidades,
+          herramientas: regTallerForm.herramientas,
+          experiencia: regTallerForm.experiencia
+        },
+        { timeout: 35000 }
+      );
+
+      setRegTallerForm({
+        rfc: '',
+        nombreTaller: '',
+        email: '',
+        password: '',
+        especialidades: ['Controles'],
+        herramientas: '',
+        experiencia: '',
+        nombreFoto: ''
+      });
+      mostrarToast('Taller registrado y guardado en Supabase.');
+      finalizarSesion(res.data.usuario, res.data.token);
+    } catch (err) {
+      setAuthError(extraerErrorServidor(err));
+    } finally {
+      setCargandoAuth(false);
     }
-    const nuevoTaller = {
-      rfc: regTallerForm.rfc.trim() || 'TEC-' + Date.now().toString().slice(-4),
-      nombreTaller: regTallerForm.nombreTaller.trim(),
-      email: regTallerForm.email.trim(),
-      password: regTallerForm.password || '123456',
-      especialidades: regTallerForm.especialidades,
-      herramientas: regTallerForm.herramientas,
-      experiencia: regTallerForm.experiencia,
-      rol: 'tech'
-    };
-    talleresDB.push(nuevoTaller);
-    localStorage.setItem('fixmind_talleres_db', JSON.stringify(talleresDB));
-    mostrarToast('Solicitud enviada. Accediendo como taller verificado.');
-    finalizarSesion({ id_usuario: nuevoTaller.rfc, nombre: nuevoTaller.nombreTaller, email: nuevoTaller.email, rol: 'tech' });
   };
 
   const procesarCita = (e) => {
@@ -553,7 +616,6 @@ export default function Home() {
             }}
             className="relative w-full bg-white/80 backdrop-blur-2xl border border-white/90 shadow-[0_12px_36px_-6px_rgba(15,23,42,0.12)] rounded-full px-4 sm:px-6 py-2.5 flex items-center justify-between gap-2 cursor-default"
           >
-            {/* Reflejo de luz especular */}
             <div className="pointer-events-none absolute inset-0 rounded-full overflow-hidden">
               <div
                 className="absolute inset-0 transition-opacity duration-300"
@@ -623,7 +685,7 @@ export default function Home() {
               </button>
             </nav>
 
-            {/* Acciones de Usuario (sin botón Salir redundante) */}
+            {/* Acciones de Usuario */}
             <div className="relative z-10 flex items-center gap-2 shrink-0">
               {usuarioActivo ? (
                 <>
@@ -693,11 +755,9 @@ export default function Home() {
            ======================================================================== */}
         {modalActivo === 'perfil' && usuarioActivo && (
           <div className="absolute right-0 top-full mt-3.5 w-[calc(100vw-2rem)] sm:w-[375px] z-50 animate-gota">
-            {/* Gota conectora superior apuntando al botón de usuario */}
             <div className="pointer-events-none absolute -top-2 right-12 w-4 h-4 bg-white/95 border-l border-t border-white rotate-45 rounded-tl-sm shadow-[-2px_-2px_6px_rgba(15,23,42,0.05)]" />
 
             <div className="relative bg-white/95 backdrop-blur-2xl rounded-[28px] border border-white/90 shadow-[0_24px_60px_-12px_rgba(15,23,42,0.28)] ring-1 ring-slate-900/5 max-h-[calc(100vh-110px)] flex flex-col overflow-hidden">
-              {/* Cabecera fija de la burbuja */}
               <div className="shrink-0 flex items-start justify-between gap-3 px-5 pt-5 pb-3.5 border-b border-slate-100/90">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -720,7 +780,6 @@ export default function Home() {
                 </button>
               </div>
 
-              {/* Cuerpo con scroll libre */}
               <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4 space-y-4">
                 <div className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-slate-50/90 border border-slate-200/80">
                   <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-teal-500 to-emerald-400 flex items-center justify-center text-white text-lg font-black shadow-md shrink-0">
@@ -728,7 +787,7 @@ export default function Home() {
                   </div>
                   <div className="min-w-0">
                     <h4 className="text-sm font-extrabold text-slate-900 truncate">{usuarioActivo.nombre}</h4>
-                    <p className="text-xs text-slate-500 truncate">{usuarioActivo.email || 'usuario@fixmind.com'}</p>
+                    <p className="text-xs text-slate-500 truncate">{usuarioActivo.email}</p>
                     <span className="inline-flex items-center gap-1.5 mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                       Sesión Activa
@@ -739,11 +798,13 @@ export default function Home() {
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
                     <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">ID de Usuario</span>
-                    <span className="font-mono font-bold text-slate-800">{usuarioActivo.id_usuario || 'CLI-01'}</span>
+                    <span className="font-mono font-bold text-slate-800">{usuarioActivo.id_usuario}</span>
                   </div>
                   <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
                     <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Tipo de Cuenta</span>
-                    <span className="font-extrabold text-teal-700 capitalize">{usuarioActivo.rol || 'cliente'}</span>
+                    <span className="font-extrabold text-teal-700 capitalize">
+                      {usuarioActivo.rol === 'tech' ? 'Taller Certificado' : 'Cliente'}
+                    </span>
                   </div>
                   <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
                     <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Elementos en Colección</span>
@@ -848,7 +909,6 @@ export default function Home() {
           }
         `}</style>
 
-        {/* Botones de filtro */}
         <div className="flex justify-center gap-2 mb-8 flex-wrap">
           {['all', 'controles', 'celulares', 'audifonos'].map((cat) => (
             <button
@@ -866,7 +926,6 @@ export default function Home() {
           ))}
         </div>
 
-        {/* Cuadrícula de tarjetas */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-7">
           {problemasFiltrados.map((item) => (
             <div
@@ -991,7 +1050,7 @@ export default function Home() {
         abierto={modalActivo === 'login'}
         alCerrar={cerrarModales}
         titulo="Iniciar Sesión"
-        subtitulo="Accede a tu cuenta para agendar citas y ver tu colección."
+        subtitulo="Accede a tu cuenta guardada para agendar citas y ver tu colección."
         badge={tipoCuenta === 'taller' ? 'Red de Talleres' : 'FixMind'}
         ancho="max-w-md"
         brillo={`0 25px 50px -12px rgba(15, 23, 42, 0.45), 0 0 ${progresoLogin * 0.35}px rgba(45, 212, 191, ${progresoLogin / 140})`}
@@ -1066,10 +1125,11 @@ export default function Home() {
             <input
               type="email"
               required
+              disabled={cargandoAuth}
               placeholder="tu@correo.com"
               value={loginForm.email}
               onChange={(e) => setLoginForm({ ...loginForm, email: e.target.value })}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
             />
           </div>
 
@@ -1078,18 +1138,20 @@ export default function Home() {
             <input
               type="password"
               required
+              disabled={cargandoAuth}
               placeholder="Contraseña"
               value={loginForm.password}
               onChange={(e) => setLoginForm({ ...loginForm, password: e.target.value })}
-              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+              className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
             />
           </div>
 
           <button
             type="submit"
-            className="w-full bg-teal-600 hover:bg-teal-700 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition cursor-pointer"
+            disabled={cargandoAuth}
+            className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition cursor-pointer"
           >
-            Entrar
+            {cargandoAuth ? 'Verificando credenciales...' : 'Entrar'}
           </button>
 
           <div className="text-center pt-2 border-t border-slate-100">
@@ -1191,10 +1253,11 @@ export default function Home() {
               <input
                 type="text"
                 required
+                disabled={cargandoAuth}
                 placeholder="Tu Nombre Completo"
                 value={regUsuarioForm.nombre}
                 onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, nombre: e.target.value })}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
               />
             </div>
 
@@ -1203,10 +1266,11 @@ export default function Home() {
               <input
                 type="email"
                 required
+                disabled={cargandoAuth}
                 placeholder="tu@correo.com"
                 value={regUsuarioForm.email}
                 onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, email: e.target.value })}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
               />
             </div>
 
@@ -1215,18 +1279,21 @@ export default function Home() {
               <input
                 type="password"
                 required
-                placeholder="Crea tu contraseña"
+                minLength={4}
+                disabled={cargandoAuth}
+                placeholder="Mínimo 4 caracteres"
                 value={regUsuarioForm.password}
                 onChange={(e) => setRegUsuarioForm({ ...regUsuarioForm, password: e.target.value })}
-                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition"
+                className="w-full border border-slate-200 rounded-xl px-3.5 py-3 text-sm bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white transition disabled:opacity-60"
               />
             </div>
 
             <button
               type="submit"
-              className="w-full bg-teal-600 hover:bg-teal-700 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition cursor-pointer"
+              disabled={cargandoAuth}
+              className="w-full bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white py-3.5 rounded-xl font-bold text-sm shadow-md transition cursor-pointer"
             >
-              Registrarse como Usuario
+              {cargandoAuth ? 'Guardando cuenta...' : 'Registrarse como Usuario'}
             </button>
           </form>
         ) : (
@@ -1237,10 +1304,11 @@ export default function Home() {
                 <input
                   type="text"
                   required
+                  disabled={cargandoAuth}
                   placeholder="Ej: TEC-SUR-01"
                   value={regTallerForm.rfc}
                   onChange={(e) => setRegTallerForm({ ...regTallerForm, rfc: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white disabled:opacity-60"
                 />
               </div>
               <div>
@@ -1248,10 +1316,11 @@ export default function Home() {
                 <input
                   type="text"
                   required
+                  disabled={cargandoAuth}
                   placeholder="Ej. ElectroFix Sur"
                   value={regTallerForm.nombreTaller}
                   onChange={(e) => setRegTallerForm({ ...regTallerForm, nombreTaller: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white disabled:opacity-60"
                 />
               </div>
             </div>
@@ -1262,10 +1331,11 @@ export default function Home() {
                 <input
                   type="email"
                   required
+                  disabled={cargandoAuth}
                   placeholder="contacto@electrofix.com"
                   value={regTallerForm.email}
                   onChange={(e) => setRegTallerForm({ ...regTallerForm, email: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white disabled:opacity-60"
                 />
               </div>
               <div>
@@ -1273,10 +1343,12 @@ export default function Home() {
                 <input
                   type="password"
                   required
-                  placeholder="Contraseña"
+                  minLength={4}
+                  disabled={cargandoAuth}
+                  placeholder="Mínimo 4 caracteres"
                   value={regTallerForm.password}
                   onChange={(e) => setRegTallerForm({ ...regTallerForm, password: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white disabled:opacity-60"
                 />
               </div>
             </div>
@@ -1303,20 +1375,22 @@ export default function Home() {
                 <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Herramientas</label>
                 <textarea
                   rows={2}
+                  disabled={cargandoAuth}
                   placeholder="Cautín, estación de calor..."
                   value={regTallerForm.herramientas}
                   onChange={(e) => setRegTallerForm({ ...regTallerForm, herramientas: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none disabled:opacity-60"
                 />
               </div>
               <div>
                 <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block mb-1">Experiencia</label>
                 <textarea
                   rows={2}
+                  disabled={cargandoAuth}
                   placeholder="Años de experiencia..."
                   value={regTallerForm.experiencia}
                   onChange={(e) => setRegTallerForm({ ...regTallerForm, experiencia: e.target.value })}
-                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 text-xs bg-slate-50/70 outline-none focus:ring-2 focus:ring-teal-500 focus:bg-white resize-none disabled:opacity-60"
                 />
               </div>
             </div>
@@ -1336,9 +1410,10 @@ export default function Home() {
 
             <button
               type="submit"
-              className="w-full bg-slate-900 hover:bg-slate-800 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-md cursor-pointer"
+              disabled={cargandoAuth}
+              className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-500 text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider transition shadow-md cursor-pointer"
             >
-              Enviar Solicitud de Registro
+              {cargandoAuth ? 'Guardando taller...' : 'Enviar Solicitud de Registro'}
             </button>
           </form>
         )}
@@ -1361,7 +1436,7 @@ export default function Home() {
         abierto={modalActivo === 'cerrar_sesion' && Boolean(usuarioActivo)}
         alCerrar={cerrarModales}
         titulo="Cerrar Sesión"
-        subtitulo="Confirma si deseas salir de tu cuenta en este navegador."
+        subtitulo="Confirma si deseas salir de tu cuenta en esta pestaña."
         ancho="max-w-sm"
       >
         <div className="text-center space-y-5">
@@ -1371,7 +1446,7 @@ export default function Home() {
             </svg>
           </div>
           <p className="text-sm text-slate-600">
-            Estás conectado como <strong className="text-slate-900">{usuarioActivo?.nombre}</strong>. Tu colección seguirá guardada en este dispositivo.
+            Estás conectado como <strong className="text-slate-900">{usuarioActivo?.nombre}</strong>. Podrás volver a entrar cuando quieras con tu correo y contraseña.
           </p>
           <div className="grid grid-cols-2 gap-3 pt-2">
             <button
