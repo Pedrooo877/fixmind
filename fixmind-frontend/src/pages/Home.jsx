@@ -123,7 +123,7 @@ const renderIconoSVG = (item) => {
   if (id.includes('202')) {
     return (
       <svg className="w-6 h-6 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 2L3 14h9l-1 8 10-12h-9l-1-8z" />
       </svg>
     );
   }
@@ -268,6 +268,7 @@ export default function Home() {
 
   // ================= ESTADOS DE SESIÓN Y DATOS =================
   const [usuarioActivo, setUsuarioActivo] = useState(null);
+  const esTaller = usuarioActivo?.rol === 'tech';
   const [accionPendiente, setAccionPendiente] = useState(null);
   const [problemas] = useState(CATALOGO_RESPALDO);
   const [miColeccion, setMiColeccion] = useState([]);
@@ -409,6 +410,7 @@ export default function Home() {
   };
 
   const intentarAgendar = (titulo) => {
+    if (esTaller) return;
     if (!usuarioActivo) {
       setAccionPendiente({ tipo: 'agendar', payload: titulo });
       abrirModal('login');
@@ -436,8 +438,14 @@ export default function Home() {
     setAuthError('');
 
     if (accionPendiente?.tipo === 'agendar') {
-      setProblemaSeleccionado(accionPendiente.payload);
+      const payload = accionPendiente.payload;
       setAccionPendiente(null);
+      if (usuarioInfo.rol === 'tech') {
+        setModalActivo(null);
+        mostrarToast(`Bienvenido, ${usuarioInfo.nombre}. Gestiona tus citas desde la Mesa Técnica.`, 'info');
+        return;
+      }
+      setProblemaSeleccionado(payload);
       setModalActivo('agendar');
       return;
     }
@@ -707,6 +715,18 @@ export default function Home() {
               >
                 Talleres Certificados
               </button>
+              {esTaller && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    cerrarModales();
+                    navigate('/tech/dashboard');
+                  }}
+                  className="text-teal-700 hover:text-teal-900 transition-colors duration-150 cursor-pointer"
+                >
+                  Mesa Técnica
+                </button>
+              )}
             </nav>
 
             {/* Acciones de Usuario */}
@@ -854,7 +874,7 @@ export default function Home() {
                       }}
                       className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-colors duration-150 cursor-pointer"
                     >
-                      Ir al Panel de Control
+                      {esTaller ? 'Ir a Mesa Técnica' : 'Ir al Panel de Control'}
                     </button>
                   )}
 
@@ -915,6 +935,18 @@ export default function Home() {
             >
               Talleres Certificados
             </button>
+            {esTaller && (
+              <button
+                type="button"
+                onClick={() => {
+                  cerrarModales();
+                  navigate('/tech/dashboard');
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-teal-500/25 hover:bg-teal-500/35 text-xs font-bold text-teal-100 border border-teal-400/40 transition-colors duration-150 cursor-pointer"
+              >
+                Mesa Técnica
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -1058,13 +1090,15 @@ export default function Home() {
                     Video
                   </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => intentarAgendar(item.titulo)}
-                  className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-xl text-xs font-bold transition-colors duration-150 shadow-sm cursor-pointer"
-                >
-                  Agendar Reparación
-                </button>
+                {!esTaller && (
+                  <button
+                    type="button"
+                    onClick={() => intentarAgendar(item.titulo)}
+                    className="w-full bg-teal-600 hover:bg-teal-700 text-white py-2 rounded-xl text-xs font-bold transition-colors duration-150 shadow-sm cursor-pointer"
+                  >
+                    Agendar Reparación
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -1545,13 +1579,15 @@ export default function Home() {
               >
                 Guardar en Mi Colección
               </button>
-              <button
-                type="button"
-                onClick={() => intentarAgendar(fichaActiva.titulo)}
-                className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 rounded-xl text-xs transition-colors duration-150 cursor-pointer"
-              >
-                Agendar Reparación
-              </button>
+              {!esTaller && (
+                <button
+                  type="button"
+                  onClick={() => intentarAgendar(fichaActiva.titulo)}
+                  className="flex-1 bg-slate-900 hover:bg-slate-800 text-white font-bold py-3 rounded-xl text-xs transition-colors duration-150 cursor-pointer"
+                >
+                  Agendar Reparación
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1608,7 +1644,7 @@ export default function Home() {
           TARJETA INDEPENDIENTE 6: AGENDAR CITA
          ======================================================================== */}
       <TarjetaModal
-        abierto={modalActivo === 'agendar'}
+        abierto={modalActivo === 'agendar' && !esTaller}
         alCerrar={cerrarModales}
         titulo="Agendar Cita de Reparación"
         subtitulo={`Avería seleccionada: ${problemaSeleccionado}`}
