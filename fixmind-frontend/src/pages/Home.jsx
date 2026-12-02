@@ -18,6 +18,7 @@ const CATALOGO_RESPALDO = [
     herramientas: 'Soldador, Estaño, Malla desoldadora, Destornillador Torx T8/T6',
     colorIcon: 'bg-teal-100 text-teal-700',
     pdfNombre: 'Guia_Reparacion_Drift_Joystick.pdf',
+    pdfUrl: '',
     videoUrl: 'https://www.youtube.com/results?search_query=reparar+drift+joystick+xbox'
   },
   {
@@ -32,6 +33,7 @@ const CATALOGO_RESPALDO = [
     herramientas: 'Multímetro, Alcohol Isopropílico, Cepillo antiestático',
     colorIcon: 'bg-amber-100 text-amber-700',
     pdfNombre: 'Diagnostico_Alimentacion_Controles.pdf',
+    pdfUrl: '',
     videoUrl: 'https://www.youtube.com/results?search_query=control+no+enciende+reparacion'
   },
   {
@@ -46,6 +48,7 @@ const CATALOGO_RESPALDO = [
     herramientas: 'Plancha térmica / Pistola de calor, Ventosa, Pegamento B7000/T7000, Púas plásticas',
     colorIcon: 'bg-blue-100 text-blue-700',
     pdfNombre: 'Manual_Reemplazo_Display_OLED.pdf',
+    pdfUrl: '',
     videoUrl: 'https://www.youtube.com/results?search_query=cambio+de+pantalla+celular'
   },
   {
@@ -60,6 +63,7 @@ const CATALOGO_RESPALDO = [
     herramientas: 'Microscopio / Lupa, Estación de soldar, Flux, Alcohol isopropílico',
     colorIcon: 'bg-yellow-100 text-yellow-700',
     pdfNombre: 'Subplaca_Puerto_Carga_USB_C.pdf',
+    pdfUrl: '',
     videoUrl: 'https://www.youtube.com/results?search_query=reparar+centro+de+carga+tipo+c'
   },
   {
@@ -74,6 +78,7 @@ const CATALOGO_RESPALDO = [
     herramientas: 'Cautín, Termofit, Tijeras de precisión, Multímetro (continuidad)',
     colorIcon: 'bg-purple-100 text-purple-700',
     pdfNombre: 'Continuidad_Drivers_Auriculares.pdf',
+    pdfUrl: '',
     videoUrl: 'https://www.youtube.com/results?search_query=reparar+audifonos+un+lado+no+se+escucha'
   },
   {
@@ -88,9 +93,22 @@ const CATALOGO_RESPALDO = [
     herramientas: 'Punta fina de soldador, Pinzas curvas ESD, Microbatería de reemplazo',
     colorIcon: 'bg-rose-100 text-rose-700',
     pdfNombre: 'Reemplazo_Microbaterias_TWS.pdf',
+    pdfUrl: '',
     videoUrl: 'https://www.youtube.com/results?search_query=cambiar+bateria+audifonos+bluetooth'
   }
 ];
+
+const colorPorItem = (item) => {
+  const id = String(item.id || '');
+  const cat = (item.categoria || '').toLowerCase();
+  if (id.includes('102')) return 'bg-amber-100 text-amber-700';
+  if (cat === 'controles') return 'bg-teal-100 text-teal-700';
+  if (id.includes('202')) return 'bg-yellow-100 text-yellow-700';
+  if (cat === 'celulares') return 'bg-blue-100 text-blue-700';
+  if (id.includes('302')) return 'bg-rose-100 text-rose-700';
+  if (cat === 'audifonos') return 'bg-purple-100 text-purple-700';
+  return 'bg-teal-100 text-teal-700';
+};
 
 // ================= ICONOS SVG VECTORIALES NATIVOS =================
 const renderIconoSVG = (item) => {
@@ -270,7 +288,7 @@ export default function Home() {
   const [usuarioActivo, setUsuarioActivo] = useState(null);
   const esTaller = usuarioActivo?.rol === 'tech';
   const [accionPendiente, setAccionPendiente] = useState(null);
-  const [problemas] = useState(CATALOGO_RESPALDO);
+  const [problemas, setProblemas] = useState(CATALOGO_RESPALDO);
   const [miColeccion, setMiColeccion] = useState([]);
 
   const [fichaActiva, setFichaActiva] = useState(null);
@@ -313,6 +331,49 @@ export default function Home() {
       setMiColeccion([]);
     }
   };
+
+  // ================= SINCRONIZAR CATÁLOGO CON SUPABASE (CAMBIOS DEL ADMIN EN VIVO) =================
+  useEffect(() => {
+    axios
+      .get(`${API_URL}/api/diagnosticos`, { timeout: 25000 })
+      .then((res) => {
+        const listaApi = Array.isArray(res.data) ? res.data : [];
+        const tieneDatosReales = listaApi.some((r) => r.creado_en || r.pdf_url || r.herramientas);
+        if (!tieneDatosReales) return;
+
+        const mapa = new Map();
+        CATALOGO_RESPALDO.forEach((b) => mapa.set(b.id, b));
+
+        listaApi.forEach((row) => {
+          const idStr = String(row.id);
+          const base = mapa.get(idStr) || {};
+          const cat = (row.categoria || base.categoria || 'controles').toLowerCase();
+          const combinado = {
+            ...base,
+            id: idStr,
+            titulo: row.titulo || base.titulo || '',
+            categoria: cat,
+            badge:
+              row.badge ||
+              base.badge ||
+              (cat === 'celulares' ? 'Smartphone' : cat === 'audifonos' ? 'Audio / Diadema' : 'Mando / Control'),
+            desc: row.descripcion ?? base.desc ?? '',
+            dificultad: row.dificultad || base.dificultad || 'Media',
+            tiempoRep: row.tiempo_rep || base.tiempoRep || '30 mins',
+            voltaje: row.voltaje || base.voltaje || '3.3V',
+            herramientas: row.herramientas || base.herramientas || '',
+            pdfNombre: row.pdf_nombre || base.pdfNombre || '',
+            pdfUrl: row.pdf_url || '',
+            videoUrl: row.video_url || base.videoUrl || ''
+          };
+          combinado.colorIcon = base.colorIcon || colorPorItem(combinado);
+          mapa.set(idStr, combinado);
+        });
+
+        setProblemas(Array.from(mapa.values()));
+      })
+      .catch(() => {});
+  }, []);
 
   // ================= CARGA INICIAL (SESIÓN AISLADA POR PESTAÑA EN sessionStorage) =================
   useEffect(() => {
@@ -807,7 +868,7 @@ export default function Home() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-base font-black text-slate-900 tracking-tight">Información de Perfil</h3>
                     <span className="text-[11px] font-bold text-teal-800 bg-teal-100 px-2.5 py-0.5 rounded-full border border-teal-200">
-                      {usuarioActivo.rol === 'tech' ? 'Taller' : 'Cliente'}
+                      {usuarioActivo.rol === 'admin' ? 'Admin' : usuarioActivo.rol === 'tech' ? 'Taller' : 'Cliente'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-500 mt-0.5">Detalles de tu cuenta activa en FixMind.</p>
@@ -847,7 +908,11 @@ export default function Home() {
                   <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
                     <span className="font-bold text-slate-400 uppercase tracking-wider text-[10px]">Tipo de Cuenta</span>
                     <span className="font-extrabold text-teal-700 capitalize">
-                      {usuarioActivo.rol === 'tech' ? 'Taller Certificado' : 'Cliente'}
+                      {usuarioActivo.rol === 'admin'
+                        ? 'Administrador'
+                        : usuarioActivo.rol === 'tech'
+                        ? 'Taller Certificado'
+                        : 'Cliente'}
                     </span>
                   </div>
                   <div className="flex justify-between items-center bg-slate-50/90 px-3.5 py-2.5 rounded-xl border border-slate-100">
@@ -1709,8 +1774,22 @@ export default function Home() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
             </svg>
             <p className="text-xs font-mono text-slate-600 bg-slate-100 p-3 rounded-xl break-all">
-              {manualActivo.pdfNombre}
+              {manualActivo.pdfNombre || 'Sin archivo PDF adjunto'}
             </p>
+            {manualActivo.pdfUrl ? (
+              <a
+                href={manualActivo.pdfUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="block w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors duration-150 shadow-sm"
+              >
+                Abrir / Descargar PDF
+              </a>
+            ) : (
+              <p className="text-[11px] text-slate-400">
+                El administrador aún no ha subido el archivo descargable de esta guía.
+              </p>
+            )}
             <button
               type="button"
               onClick={cerrarModales}
@@ -1725,7 +1804,7 @@ export default function Home() {
               <div key={item.id} className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 truncate">{item.titulo}</p>
-                  <p className="text-[11px] font-mono text-slate-500 truncate">{item.pdfNombre}</p>
+                  <p className="text-[11px] font-mono text-slate-500 truncate">{item.pdfNombre || 'Guía técnica'}</p>
                 </div>
                 <button
                   type="button"

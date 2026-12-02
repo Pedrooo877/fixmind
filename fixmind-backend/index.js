@@ -140,7 +140,7 @@ if (fs.existsSync(openapiPath)) {
 }
 
 // --- MIDDLEWARES ---
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '20mb' }));
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(morgan('dev'));
 
@@ -481,6 +481,65 @@ app.post('/admin/diagnosticos', requerirAdmin, async (req, res) => {
     return res.status(500).json({
       status: 'error',
       message: error.message || 'No se pudo guardar el diagnóstico en Supabase.'
+    });
+  }
+});
+
+// PUT /admin/diagnosticos/:id (editar o sincronizar ficha técnica, link y PDF)
+app.put('/admin/diagnosticos/:id', requerirAdmin, async (req, res) => {
+  const { id } = req.params;
+  const {
+    titulo,
+    categoria = 'controles',
+    badge = 'Equipo',
+    desc = '',
+    dificultad = 'Media',
+    tiempoRep = '30 mins',
+    voltaje = '3.3V',
+    herramientas = '',
+    pdfNombre = '',
+    pdfUrl = '',
+    videoUrl = ''
+  } = req.body;
+
+  if (!titulo || !titulo.trim()) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'El título de la falla o guía es obligatorio.'
+    });
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('diagnosticos')
+      .upsert([{
+        id: id.trim(),
+        titulo: titulo.trim(),
+        categoria: categoria.trim().toLowerCase(),
+        badge: badge.trim(),
+        descripcion: desc.trim(),
+        dificultad,
+        tiempo_rep: tiempoRep,
+        voltaje,
+        herramientas,
+        pdf_nombre: pdfNombre,
+        pdf_url: pdfUrl,
+        video_url: videoUrl
+      }], { onConflict: 'id' })
+      .select();
+
+    if (error) throw error;
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Ficha técnica actualizada en Supabase.',
+      diagnostico: data[0]
+    });
+  } catch (error) {
+    console.error('Error en PUT /admin/diagnosticos/:id:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'No se pudo actualizar el diagnóstico.'
     });
   }
 });
