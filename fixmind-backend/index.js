@@ -51,7 +51,7 @@ function crearToken(usuario) {
     id_usuario: usuario.id_usuario,
     nombre: usuario.nombre,
     email: usuario.email,
-    rol: usuario.rol,
+    rol: (usuario.rol || 'cliente').trim().toLowerCase(),
     exp: Date.now() + 1000 * 60 * 60 * 12 // 12 horas
   };
   const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -61,22 +61,75 @@ function crearToken(usuario) {
 
 function verificarToken(token) {
   if (!token || !token.includes('.')) return null;
-  const [data, sig] = token.split('.');
-  const expectedSig = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+  try {
+    const [data, sig] = token.split('.');
+    const expectedSig = crypto.createHmac('sha256', AUTH_SECRET).update(data).digest('base64url');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+    if (!payload.exp || Date.now() > payload.exp) return null;
+    return payload;
+  } catch {
     return null;
   }
-  const payload = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
-  if (!payload.exp || Date.now() > payload.exp) return null;
-  return payload;
 }
 
 function limpiarUsuario(row) {
   if (!row) return null;
   const { password_hash, ...seguro } = row;
-  return seguro;
+  return {
+    ...seguro,
+    rol: (seguro.rol || 'cliente').trim().toLowerCase()
+  };
+}
+
+// --- MIDDLEWARE DE PROTECCIÓN PARA RUTAS ADMIN ---
+async function requerirAdmin(req, res, next) {
+  if (!supabaseConfigurado) {
+    return res.status(500).json({
+      status: 'error',
+      message: 'Supabase no está configurado en el servidor.'
+    });
+  }
+
+  const authHeader = req.headers.authorization || '';
+  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null;
+  const payload = verificarToken(token);
+
+  if (!payload) {
+    return res.status(401).json({
+      status: 'error',
+      message: 'Sesión inválida o expirada. Inicia sesión nuevamente.'
+    });
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('usuarios')
+      .select('*')
+      .eq('id_usuario', payload.id_usuario)
+      .single();
+
+    if (error || !data) {
+      return res.status(401).json({ status: 'error', message: 'Cuenta no encontrada.' });
+    }
+
+    const rolActual = (data.rol || 'cliente').trim().toLowerCase();
+    if (rolActual !== 'admin') {
+      return res.status(403).json({
+        status: 'error',
+        message: 'Acceso denegado. Se requieren permisos de administrador.'
+      });
+    }
+
+    req.admin = limpiarUsuario(data);
+    next();
+  } catch (error) {
+    return res.status(500).json({ status: 'error', message: 'Error al verificar permisos de administrador.' });
+  }
 }
 
 // --- CARGAR DOCUMENTACIÓN OPENAPI ---
@@ -87,13 +140,13 @@ if (fs.existsSync(openapiPath)) {
 }
 
 // --- MIDDLEWARES ---
-app.use(express.json({ limit: '100kb' }));
+app.use(express.json({ limit: '15mb' }));
 app.use(helmet({ contentSecurityPolicy: false }));
 app.use(morgan('dev'));
 
 app.use(cors({
   origin: '*',
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
@@ -103,6 +156,7 @@ app.get('/', (req, res) => {
     message: 'Servidor FixMind Arriba',
     status: 200,
     supabase_configurado: supabaseConfigurado,
+    admin_habilitado: true,
     server_time: new Date().toISOString()
   });
 });
@@ -112,7 +166,7 @@ if (fs.existsSync(openapiPath)) {
 }
 
 // =========================================================================
-// AUTENTICACIÓN REAL EN SUPABASE (USUARIOS Y TALLERES)
+// AUTENTICACIÓN REAL EN SUPABASE (USUARIOS, TALLERES Y ADMIN)
 // =========================================================================
 
 // POST /auth/registro
@@ -147,7 +201,6 @@ app.post('/auth/registro', async (req, res) => {
   }
 
   try {
-    // Verificar si el correo ya existe
     const { data: existentes, error: errorBusqueda } = await supabase
       .from('usuarios')
       .select('id_usuario, email')
@@ -245,9 +298,11 @@ app.post('/auth/login', async (req, res) => {
       });
     }
 
-    // Validar que eligió el tipo de cuenta correcto (Usuario vs Taller)
-    const rolCuenta = cuenta.rol || 'cliente';
-    if (rol && rol !== rolCuenta && rolCuenta !== 'admin') {
+    // Validar tipo de cuenta (los admin siempre pueden entrar sin importar el selector)
+    const rolCuenta = (cuenta.rol || 'cliente').trim().toLowerCase();
+    const rolSolicitado = (rol || '').trim().toLowerCase();
+
+    if (rolSolicitado && rolSolicitado !== rolCuenta && rolCuenta !== 'admin') {
       const etiqueta = rolCuenta === 'tech' ? 'Soy Taller' : 'Soy Usuario';
       return res.status(403).json({
         status: 'error',
@@ -307,6 +362,221 @@ app.get('/auth/me', async (req, res) => {
 });
 
 // =========================================================================
+// PANEL DE ADMINISTRACIÓN (GESTIÓN DE USUARIOS, GUÍAS Y SUBIDA DE PDFs)
+// =========================================================================
+
+// POST /admin/subir-pdf (sube un PDF en base64 a Supabase Storage bucket "manuales")
+app.post('/admin/subir-pdf', requerirAdmin, async (req, res) => {
+  const { nombreArchivo, contenidoBase64 } = req.body;
+
+  if (!nombreArchivo || !contenidoBase64) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Falta el nombre del archivo o el contenido PDF.'
+    });
+  }
+
+  try {
+    const base64Limpio = contenidoBase64.includes(',')
+      ? contenidoBase64.split(',')[1]
+      : contenidoBase64;
+    const buffer = Buffer.from(base64Limpio, 'base64');
+
+    if (!buffer.length) {
+      return res.status(400).json({
+        status: 'error',
+        message: 'El archivo PDF está vacío o dañado.'
+      });
+    }
+
+    const nombreSeguro = nombreArchivo
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]/g, '_');
+
+    const rutaStorage = `${Date.now()}_${nombreSeguro.endsWith('.pdf') ? nombreSeguro : `${nombreSeguro}.pdf`}`;
+
+    const { error: errorSubida } = await supabase.storage
+      .from('manuales')
+      .upload(rutaStorage, buffer, {
+        contentType: 'application/pdf',
+        upsert: true
+      });
+
+    if (errorSubida) throw errorSubida;
+
+    const { data: urlData } = supabase.storage
+      .from('manuales')
+      .getPublicUrl(rutaStorage);
+
+    return res.status(201).json({
+      status: 'success',
+      message: 'PDF subido correctamente a Supabase Storage.',
+      pdf_nombre: rutaStorage,
+      pdf_url: urlData.publicUrl
+    });
+  } catch (error) {
+    console.error('Error en /admin/subir-pdf:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'No se pudo subir el PDF. Verifica que exista el bucket "manuales" en Supabase.'
+    });
+  }
+});
+
+// POST /admin/diagnosticos (crear nueva guía/ficha técnica con PDF)
+app.post('/admin/diagnosticos', requerirAdmin, async (req, res) => {
+  const {
+    id,
+    titulo,
+    categoria = 'controles',
+    badge = 'Equipo',
+    desc = '',
+    dificultad = 'Media',
+    tiempoRep = '30 mins',
+    voltaje = '3.3V',
+    herramientas = '',
+    pdfNombre = '',
+    pdfUrl = '',
+    videoUrl = ''
+  } = req.body;
+
+  if (!titulo || !titulo.trim()) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'El título de la falla o guía es obligatorio.'
+    });
+  }
+
+  const idFinal = (id && id.trim()) || `FIX-${Date.now().toString().slice(-4)}`;
+
+  try {
+    const { data, error } = await supabase
+      .from('diagnosticos')
+      .insert([{
+        id: idFinal,
+        titulo: titulo.trim(),
+        categoria: categoria.trim().toLowerCase(),
+        badge: badge.trim(),
+        descripcion: desc.trim(),
+        dificultad,
+        tiempo_rep: tiempoRep,
+        voltaje,
+        herramientas,
+        pdf_nombre: pdfNombre,
+        pdf_url: pdfUrl,
+        video_url: videoUrl
+      }])
+      .select();
+
+    if (error) throw error;
+
+    return res.status(201).json({
+      status: 'success',
+      message: 'Ficha técnica y manual guardados correctamente.',
+      diagnostico: data[0]
+    });
+  } catch (error) {
+    console.error('Error en POST /admin/diagnosticos:', error);
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'No se pudo guardar el diagnóstico en Supabase.'
+    });
+  }
+});
+
+// DELETE /admin/diagnosticos/:id (eliminar ficha técnica)
+app.delete('/admin/diagnosticos/:id', requerirAdmin, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const { error } = await supabase
+      .from('diagnosticos')
+      .delete()
+      .eq('id', id);
+
+    if (error) throw error;
+
+    return res.status(200).json({
+      status: 'success',
+      message: `Diagnóstico ${id} eliminado.`
+    });
+  } catch (error) {
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'No se pudo eliminar el diagnóstico.'
+    });
+  }
+});
+
+// PUT /admin/usuarios/:id_usuario/rol (cambiar rol de cliente/tech/admin)
+app.put('/admin/usuarios/:id_usuario/rol', requerirAdmin, async (req, res) => {
+  const { id_usuario } = req.params;
+  const nuevoRol = (req.body.rol || '').trim().toLowerCase();
+
+  if (!['cliente', 'tech', 'admin'].includes(nuevoRol)) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'Rol inválido. Usa cliente, tech o admin.'
+    });
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('usuarios')
+      .update({ rol: nuevoRol })
+      .eq('id_usuario', id_usuario)
+      .select();
+
+    if (error) throw error;
+    if (!data || data.length === 0) {
+      return res.status(404).json({ status: 'error', message: 'Usuario no encontrado.' });
+    }
+
+    return res.status(200).json({
+      status: 'success',
+      message: 'Rol actualizado correctamente.',
+      usuario: limpiarUsuario(data[0])
+    });
+  } catch (error) {
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'No se pudo actualizar el rol.'
+    });
+  }
+});
+
+// DELETE /admin/usuarios/:id_usuario (eliminar cuenta)
+app.delete('/admin/usuarios/:id_usuario', requerirAdmin, async (req, res) => {
+  const { id_usuario } = req.params;
+
+  if (id_usuario === req.admin.id_usuario) {
+    return res.status(400).json({
+      status: 'error',
+      message: 'No puedes eliminar tu propia cuenta de administrador activa.'
+    });
+  }
+
+  try {
+    const { error } = await supabase
+      .from('usuarios')
+      .delete()
+      .eq('id_usuario', id_usuario);
+
+    if (error) throw error;
+
+    return res.status(200).json({
+      status: 'success',
+      message: `Usuario ${id_usuario} eliminado.`
+    });
+  } catch (error) {
+    return res.status(500).json({
+      status: 'error',
+      message: error.message || 'No se pudo eliminar el usuario.'
+    });
+  }
+});
+
+// =========================================================================
 // RUTAS DE CONSULTA DE USUARIOS Y DIAGNÓSTICOS
 // =========================================================================
 
@@ -347,7 +617,8 @@ app.get('/usuarios', async (req, res) => {
   try {
     const { data, error } = await supabase
       .from('usuarios')
-      .select('id_usuario, nombre, email, rol, especialidades, herramientas, experiencia, creado_en');
+      .select('id_usuario, nombre, email, rol, especialidades, herramientas, experiencia, creado_en')
+      .order('creado_en', { ascending: false });
 
     if (error) throw error;
 
@@ -388,16 +659,31 @@ app.get('/usuarios/:id_usuario', async (req, res) => {
   }
 });
 
-// 4. GET: Catálogo de diagnósticos
+// 4. GET: Catálogo de diagnósticos (lee de Supabase con respaldo automático)
+const DIAGNOSTICOS_RESPALDO = [
+  { id: 'FIX-101', titulo: 'Control no enciende', categoria: 'controles', descripcion: 'Falla de batería o pines sulfatados.' },
+  { id: 'FIX-102', titulo: 'Drift en palanca', categoria: 'controles', descripcion: 'Potenciómetro desgastado en joystick izquierdo.' },
+  { id: 'FIX-201', titulo: 'Pantalla rota / sin imagen', categoria: 'celulares', descripcion: 'Daño en display OLED.' }
+];
+
 const obtenerDiagnosticos = async (req, res) => {
+  if (!supabaseConfigurado) {
+    return res.status(200).json(DIAGNOSTICOS_RESPALDO);
+  }
+
   try {
-    res.status(200).json([
-      { id: 1, titulo: 'Control no enciende', categoria: 'Controles', descripcion: 'Falla de batería o pines sulfatados.' },
-      { id: 2, titulo: 'Drift en palanca', categoria: 'Controles', descripcion: 'Potenciómetro desgastado en joystick izquierdo.' },
-      { id: 3, titulo: 'Pantalla rota / sin imagen', categoria: 'Celulares', descripcion: 'Daño en display OLED.' }
-    ]);
-  } catch (error) {
-    res.status(500).json({ ok: false, error: error.message });
+    const { data, error } = await supabase
+      .from('diagnosticos')
+      .select('*')
+      .order('creado_en', { ascending: false });
+
+    if (error || !data || data.length === 0) {
+      return res.status(200).json(DIAGNOSTICOS_RESPALDO);
+    }
+
+    return res.status(200).json(data);
+  } catch {
+    return res.status(200).json(DIAGNOSTICOS_RESPALDO);
   }
 };
 
