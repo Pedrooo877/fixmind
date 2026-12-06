@@ -274,6 +274,12 @@ export default function Home() {
     }, 3500);
   };
 
+  const registrarEventoGA = (nombreEvento, params = {}) => {
+    if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
+      window.gtag('event', nombreEvento, params);
+    }
+  };
+
   const abrirModal = (nombre) => {
     setAuthError('');
     setModalActivo(nombre);
@@ -335,7 +341,7 @@ export default function Home() {
   // ================= SINCRONIZAR CATÁLOGO CON SUPABASE (CAMBIOS DEL ADMIN EN VIVO) =================
   useEffect(() => {
     axios
-      .get(`${API_URL}/api/diagnosticos`, { timeout: 25000 })
+      .get(`${API_URL}/api/diagnosticos`, { timeout: 60000 })
       .then((res) => {
         const listaApi = Array.isArray(res.data) ? res.data : [];
         const tieneDatosReales = listaApi.some((r) => r.creado_en || r.pdf_url || r.herramientas);
@@ -673,6 +679,10 @@ export default function Home() {
     return Math.round((completados / 6) * 100);
   })();
 
+  const manualActual = manualActivo
+    ? problemas.find((p) => p.id === manualActivo.id) || manualActivo
+    : null;
+
   return (
     <div className="w-full min-h-screen flex flex-col text-slate-800 bg-slate-50 font-sans selection:bg-teal-500 selection:text-white">
 
@@ -976,7 +986,13 @@ export default function Home() {
             <input
               type="text"
               value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setBusqueda(val);
+                if (val.trim().length >= 2) {
+                  registrarEventoGA('buscar_diagnostico', { termino: val.trim() });
+                }
+              }}
               className="block w-full pl-12 pr-4 py-3.5 rounded-2xl text-slate-900 bg-white/95 backdrop-blur-sm border-0 shadow-2xl focus:ring-4 focus:ring-teal-500 outline-none text-sm font-medium"
               placeholder="Buscar por ID (ej. FIX-101), Nombre o Componente..."
             />
@@ -1135,6 +1151,7 @@ export default function Home() {
                     type="button"
                     onClick={() => {
                       setManualActivo(item);
+                      registrarEventoGA('ver_manual_pdf', { falla_id: item.id, titulo: item.titulo });
                       abrirModal('manuales');
                     }}
                     className="py-1.5 text-xs font-semibold bg-white/80 hover:bg-white border border-slate-200/80 rounded-xl text-slate-700 flex items-center justify-center gap-1 transition-colors duration-150 cursor-pointer"
@@ -1764,21 +1781,21 @@ export default function Home() {
       <TarjetaModal
         abierto={modalActivo === 'manuales'}
         alCerrar={cerrarModales}
-        titulo={manualActivo ? 'Manual Técnico Oficial' : 'Biblioteca de Guías PDF'}
-        subtitulo={manualActivo ? manualActivo.titulo : 'Selecciona el manual correspondiente a tu falla.'}
-        ancho={manualActivo ? 'max-w-sm' : 'max-w-lg'}
+        titulo={manualActual ? 'Manual Técnico Oficial' : 'Biblioteca de Guías PDF'}
+        subtitulo={manualActual ? manualActual.titulo : 'Selecciona el manual correspondiente a tu falla.'}
+        ancho={manualActual ? 'max-w-sm' : 'max-w-lg'}
       >
-        {manualActivo ? (
+        {manualActual ? (
           <div className="text-center space-y-4">
             <svg className="w-12 h-12 text-rose-500 mx-auto" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
             </svg>
             <p className="text-xs font-mono text-slate-600 bg-slate-100 p-3 rounded-xl break-all">
-              {manualActivo.pdfNombre || 'Sin archivo PDF adjunto'}
+              {manualActual.pdfNombre || 'Sin archivo PDF adjunto'}
             </p>
-            {manualActivo.pdfUrl ? (
+            {manualActual.pdfUrl ? (
               <a
-                href={manualActivo.pdfUrl}
+                href={manualActual.pdfUrl}
                 target="_blank"
                 rel="noreferrer"
                 className="block w-full bg-rose-600 hover:bg-rose-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors duration-150 shadow-sm"
@@ -1808,7 +1825,10 @@ export default function Home() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setManualActivo(item)}
+                  onClick={() => {
+                    setManualActivo(item);
+                    registrarEventoGA('ver_manual_pdf', { falla_id: item.id, titulo: item.titulo });
+                  }}
                   className="shrink-0 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-bold border border-rose-200 transition-colors duration-150 cursor-pointer"
                 >
                   Ver PDF
