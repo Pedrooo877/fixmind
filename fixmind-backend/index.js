@@ -150,6 +150,30 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
+// --- FILTRO ANTI-BOTS (RATE LIMITING) Y REGISTRO DE TRÁFICO ---
+const peticionesPorIp = new Map();
+
+app.use((req, res, next) => {
+  const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'sin-ip';
+  const ahora = Date.now();
+  const ventanaMs = 60 * 1000;
+  const maxPorMinuto = 120;
+
+  const historial = (peticionesPorIp.get(ip) || []).filter((t) => ahora - t < ventanaMs);
+  historial.push(ahora);
+  peticionesPorIp.set(ip, historial);
+
+  if (historial.length > maxPorMinuto) {
+    return res.status(429).json({
+      status: 'error',
+      message: 'Demasiadas peticiones en poco tiempo. Espera un minuto.'
+    });
+  }
+
+  console.log(`[TRAFICO] ${req.method} ${req.originalUrl} | UA: ${req.headers['user-agent'] || 'desconocido'}`);
+  next();
+});
+
 // Ruta Base (muestra si Supabase está conectado)
 app.get('/', (req, res) => {
   res.status(200).json({
